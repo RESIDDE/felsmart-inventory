@@ -1,0 +1,7 @@
+# Supabase CLI settings for this project (used by `npm run deploy:api`).
+project_id = "vodhnbzxyefbyodhxxeu"
+
+[functions.api]
+# The function checks its own sign-in (session tokens), so Supabase's JWT check is off.
+verify_jwt = false
+entrypoint = "./functions/api/index.ts"

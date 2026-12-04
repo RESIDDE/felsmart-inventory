@@ -1,0 +1,226 @@
+// Customers: everyone the business sells to or quotes, what they've bought, and what they owe.
+// Shared by any business that lists "customers" in its pages (Felsmart for now).
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import Icon from "../../shared/components/Icon.jsx";
+import { Avatar, EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
+import { date, dateTime, initials, naira, nairaShort, plural } from "../../shared/lib/format.js";
+import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
+import { useBiz } from "../business.jsx";
+import { ActionButton, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section, PagedList } from "../components/common.jsx";
+import { BLANK_CUSTOMER, CustomerFields, recordOf } from "../components/CustomerPicker.jsx";
+import Dialog from "../components/Dialog.jsx";
+import { useStaff } from "../session.jsx";
+
+const FILTERS = [
+  ["all", "All", () => true],
+  ["buyers", "Have bought", (c) => c.invoices > 0],
+  ["owing", "Owing", (c) => c.owing > 0],
+  ["prospects", "Quoted, not bought", (c) => !c.invoices && c.open_proformas > 0],
+  ["companies", "Companies", (c) => c.kind === "company"],
+];
+
+export default function Customers() {
+  const biz = useBiz();
+  usePageTitle(`Customers · ${biz.name}`);
+  const state = usePolling(biz.api("/customers"), 30000);
+  const staff = useStaff();
+  const [params, setParams] = useSearchParams();
+  const [openId, setOpenId] = useState(null);
+  const [form, setForm] = useState(null); // {} new, or the customer being edited
+
+  useEffect(() => {
+    const id = params.get("customer");
+    if (id) {
+      setOpenId(Number(id));
+      setParams({}, { replace: true });
+    }
+  }, [params, setParams]);
+
+  const changed = () => { state.reload(); staff.refresh(); };
+  return (
+    <>
+      <PageHeader title="Customers">
+        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add customer</button>
+      </PageHeader>
+      <Loaded state={state} blocks={[110, 460]}>{(data) => <CustomerBook data={data} onOpen={setOpenId} />}</Loaded>
+      {openId ? <CustomerDialog id={openId} onClose={() => setOpenId(null)} onChanged={changed} onEdit={(c) => { setOpenId(null); setForm(c); }} /> : null}
+      {form && state.data ? <CustomerForm customer={form.id ? form : null} data={state.data} onClose={() => setForm(null)}
+        onDone={(c) => { setForm(null); changed(); setOpenId(c.id); }} onOpen={(c) => { setForm(null); setOpenId(c.id); }} /> : null}
+    </>
+  );
+}
+
+function CustomerBook({ data, onOpen }) {
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const { customers, summary } = data;
+  const q = query.trim().toLowerCase();
+  const rows = useMemo(() => customers.filter((c) => FILTERS.find((f) => f[0] === filter)[2](c)
+    && (!q || [c.name, c.customer_no, c.phone, c.alt_phone, c.email, c.city, c.id_number, c.rc_number, c.contact_person]
+      .some((x) => x && x.toLowerCase().includes(q)))), [customers, filter, q]);
+
+  const pager = usePager(rows);
+  return (
+    <>
+      <div className="tiles">
+        <Tile label="Customers" value={summary.count} hint={`${summary.count - summary.companies} people · ${summary.companies} companies`} />
+        <Tile label="Bought in the last year" value={summary.bought_year} hint="customers" />
+        <Tile label="Owing" value={nairaShort(summary.owing)} title={naira(summary.owing)} hint={plural(summary.owing_count, "customer")} />
+        <Tile label="Overdue" value={nairaShort(summary.overdue)} title={naira(summary.overdue)} tone={summary.overdue ? "warn" : ""}
+          hint={summary.overdue ? "past due dates" : "nothing late"} />
+      </div>
+      <section className="card flush">
+        <div className="toolbar">
+          <Segmented value={filter} onChange={setFilter} label="Show"
+            options={FILTERS.map(([value, label, test]) => ({ value, label, count: customers.filter(test).length }))} />
+          <div className="toolbar-filters">
+            <SearchInput value={query} onChange={setQuery} placeholder="Name, phone, email, CUS no, ID" />
+          </div>
+        </div>
+        {rows.length ? (
+          <><div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Customer</th><th className="hide-sm">Contact</th><th className="right hide-md">Bought</th>
+                  <th className="right">Spent</th><th className="right">Owing</th><th className="hide-lg">Last purchase</th></tr>
+              </thead>
+              <tbody>
+                {pager.rows.map((c) => (
+                  <tr key={c.id} {...rowProps(() => onOpen(c.id))}>
+                    <td>
+                      <button type="button" className="cell-btn person-cell" onClick={() => onOpen(c.id)}>
+                        <Avatar initials={initials(c.name)} size={34} tone={c.kind === "company" ? "ink" : ""} />
+                        <span className="stack-sm"><b>{c.name}</b><span>{c.customer_no} · {c.kind === "company" ? "Company" : "Individual"}</span></span>
+                      </button>
+                    </td>
+                    <td className="hide-sm small">{c.phone || "—"}{c.email ? <span className="cell-sub">{c.email}</span> : null}</td>
+                    <td className="right num hide-md">{c.items ? plural(c.items, "vehicle") : c.open_proformas ? <span className="muted small">quoted</span> : "—"}</td>
+                    <td className="right num">{c.spent ? naira(c.spent) : <span className="muted">—</span>}</td>
+                    <td className={`right num${c.overdue ? " bad-text" : ""}`}>{c.owing ? naira(c.owing) : <span className="muted">Nil</span>}
+                      {c.overdue ? <span className="cell-sub bad-text">{naira(c.overdue)} late</span> : null}</td>
+                    <td className="hide-lg small">{c.last ? date(c.last) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+            <Pager pager={pager} label="customers" /></>
+        ) : <EmptyState icon="users" title={customers.length ? "No customers match" : "No customers yet"}>
+          {customers.length ? "Try another filter or search." : "Customers are added when you record a sale or proforma, or here."}
+        </EmptyState>}
+      </section>
+    </>
+  );
+}
+
+function CustomerDialog({ id, onClose, onChanged, onEdit }) {
+  const biz = useBiz();
+  const navigate = useNavigate();
+  const state = usePolling(biz.api(`/customers/${id}`), 60000);
+  const changed = () => { state.reload(); onChanged(); };
+  return (
+    <Dialog title={state.data?.name || "Customer"} onClose={onClose} width={780}>
+      <Loaded state={state} blocks={[60, 160, 200]}>
+        {(c) => (
+          <>
+            <div className="row wrap" style={{ gap: 10, marginTop: -8 }}>
+              <span className="chip chip-neutral">{c.kind_label}</span>
+              <span className="muted small">{c.customer_no} · customer since {date(c.created_at)}</span>
+            </div>
+            <div className="row wrap">
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/sales?customer=${c.id}`))}><Icon name="tag" size={16} />New sale</button>
+              <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?customer=${c.id}`))}><Icon name="clipboard" size={16} />New proforma</button>
+              <button type="button" className="btn btn-sm" onClick={() => onEdit(c)}><Icon name="edit" size={16} />Edit</button>
+            </div>
+            <div className="money-grid">
+              <div><span>Bought</span><b className="num">{naira(c.spent)}</b></div>
+              <div><span>Paid</span><b className="num">{naira(c.paid)}</b></div>
+              <div className={c.owing ? "" : "good"}><span>Owing</span><b className="num">{naira(c.owing)}</b></div>
+              <div className={c.overdue ? "bad" : ""}><span>Overdue</span><b className="num">{naira(c.overdue)}</b></div>
+            </div>
+            <Section label="Contact">
+              <dl className="kv kv-2">
+                <dt>Phone</dt><dd>{[c.phone, c.alt_phone].filter(Boolean).join(" · ") || "—"}</dd>
+                <dt>Email</dt><dd>{c.email || "—"}</dd>
+                <dt>Address</dt><dd>{[c.address, c.city].filter(Boolean).join(", ") || "—"}</dd>
+                {c.kind === "company" ? (
+                  <><dt>RC number</dt><dd>{c.rc_number || "—"}</dd><dt>Contact person</dt><dd>{c.contact_person || "—"}</dd></>
+                ) : (
+                  <><dt>ID</dt><dd>{c.id_type ? `${c.id_type}${c.id_number ? ` · ${c.id_number}` : ""}` : "—"}</dd></>
+                )}
+              </dl>
+              {c.notes ? <p className="small ink-2 pre-line">{c.notes}</p> : null}
+            </Section>
+            <Section label="Purchases">
+              {c.sales.length ? (
+                <PagedList items={c.sales} label="purchases" render={(s) => (
+                  <li key={s.id} className={s.state === "void" ? "is-void" : ""}>
+                    <Link className="small nowrap" to={biz.to(`/sales?sale=${s.id}`)}>{s.invoice_no}</Link>
+                    <span className="grow small">{date(s.sold_on)} · {s.summary}</span>
+                    <b className="num small">{naira(s.total)}</b>
+                    <StatusChip state={s.state} />
+                  </li>
+                )} />
+              ) : <span className="muted small">Hasn't bought anything yet.</span>}
+            </Section>
+            {c.proformas.length ? (
+              <Section label="Proformas">
+                <ul className="mini-list">
+                  {c.proformas.map((p) => (
+                    <li key={p.id}>
+                      <Link className="small nowrap" to={biz.to(`/proformas?proforma=${p.id}`)}>{p.proforma_no}</Link>
+                      <span className="grow small">{date(p.issued_on)} · valid until {date(p.valid_until)}</span>
+                      <b className="num small">{naira(p.total)}</b>
+                      <StatusChip state={p.state} />
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
+            {c.history.length ? (
+              <Section label="History">
+                <ul className="history">{c.history.map((h, i) => <li key={i}><span className="muted xsmall nowrap">{dateTime(h.at)}</span><span className="small">{h.summary}</span><span className="muted xsmall">{h.actor}</span></li>)}</ul>
+              </Section>
+            ) : null}
+            {!c.sales.length && !c.proformas.length ? (
+              <div className="dialog-section">
+                <ActionButton post={biz.api(`/customers/${c.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove"
+                  success="Customer removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove customer</ActionButton>
+                <span className="muted xsmall">Only customers without sales or proformas can be removed.</span>
+              </div>
+            ) : null}
+          </>
+        )}
+      </Loaded>
+    </Dialog>
+  );
+}
+
+function CustomerForm({ customer, data, onClose, onDone, onOpen }) {
+  const biz = useBiz();
+  const [f, setF] = useState(() => (customer ? recordOf(customer) : { ...BLANK_CUSTOMER }));
+  const [notes, setNotes] = useState(customer?.notes || "");
+  const { busy, error, save } = useSave();
+  async function submit(e) {
+    e.preventDefault();
+    const r = await save(biz.api(customer ? `/customers/${customer.id}` : "/customers"), { ...f, notes },
+      customer ? "Customer saved." : (res) => `${res.customer.name} added as ${res.customer.customer_no}.`);
+    if (r) onDone(r.customer);
+  }
+  return (
+    <Dialog title={customer ? `Edit ${customer.customer_no}` : "Add customer"} onClose={onClose} width={680} closeOnOutside={false}>
+      <form className="form" onSubmit={submit}>
+        <CustomerFields value={f} onChange={setF} kinds={data.kinds} idTypes={data.id_types} customers={data.customers}
+          exceptId={customer?.id} onUse={onOpen} useLabel="Open their record" autoFocus />
+        <label className="field"><span className="field-label">Notes <span className="field-hint">(optional)</span></span>
+          <textarea className="input textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={600} /></label>
+        <FormError>{error}</FormError>
+        <div className="row wrap">
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{customer ? "Save" : "Add customer"}</button>
+          <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

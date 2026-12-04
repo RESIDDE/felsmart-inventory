@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajo Charge · Admin</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="admin">
+  <aside class="side">
+    <div class="brand">
+      <i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14181F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i>
+      <div class="stack" style="gap: 0"><span style="font-family: var(--display); font-weight: 700">Felsmart Charge</span><span class="small" style="color: #A9B0B9">Ajo Charge admin</span></div>
+    </div>
+    <nav aria-label="Admin">
+      <a href="#overview">Overview</a>
+      <a href="#chargers">Chargers</a>
+      <a href="#crews">Crews</a>
+      <a href="#ledger">Crew Tab ledger</a>
+      <a href="#waiting">Waiting list</a>
+      <a href="#manage">Add and manage</a>
+      <a href="driver.html">Driver app</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="between" id="overview" style="align-items: flex-end; flex-wrap: wrap">
+      <div class="stack" style="gap: 4px"><span class="muted" id="when" style="font-size: 13px"></span><h1 style="font-size: 30px">Overview</h1></div>
+      <div class="row" style="flex-wrap: wrap">
+        <span class="chip chip-outline" id="rate"></span>
+        <a class="btn btn-green" href="#manage">Start a charge</a>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="split">
+      <section class="card stack wide" id="chargers" aria-label="Chargers">
+        <div class="between"><h2 class="title" style="font-size: 18px">Chargers right now</h2><span class="muted small" id="baysum"></span></div>
+        <div class="bays" id="bays"></div>
+      </section>
+      <section class="card stack narrow" aria-label="Needs attention">
+        <h2 class="title" style="font-size: 18px">Needs attention</h2>
+        <div class="stack" id="alerts"></div>
+      </section>
+    </div>
+
+    <section class="card stack" id="crews" aria-label="Crews">
+      <div class="between" style="flex-wrap: wrap"><h2 class="title" style="font-size: 18px">Crews and the esusu pot</h2><span class="muted small" id="crewrule"></span></div>
+      <div class="table-wrap"><table style="min-width: 900px">
+        <thead><tr><th>Crew</th><th>Members</th><th>Paid charges this week</th><th>Pot</th><th>Free Days given</th><th>Free Day ready</th><th>Next in line</th><th>Crew Tab</th><th>Status</th></tr></thead>
+        <tbody id="crewrows"></tbody>
+      </table></div>
+    </section>
+
+    <div class="split">
+      <section class="card stack wide" id="ledger" aria-label="Crew Tab ledger">
+        <div class="between"><h2 class="title" style="font-size: 18px">Crew Tab ledger</h2><span class="muted small">Due by 11:59 pm · no interest</span></div>
+        <div class="ledger3" id="ledgersum"></div>
+        <div class="table-wrap"><table style="min-width: 640px">
+          <thead><tr><th>Driver</th><th>Crew</th><th>Taken</th><th>Amount</th><th>Clean days</th><th>Status</th><th></th></tr></thead>
+          <tbody id="tabrows"></tbody>
+        </table></div>
+      </section>
+      <section class="card stack narrow" id="waiting" aria-label="Waiting list">
+        <div class="between"><h2 class="title" style="font-size: 18px">Waiting list</h2><span class="muted small" id="waitsum"></span></div>
+        <div id="waitrows"></div>
+      </section>
+    </div>
+
+    <section class="card stack" id="manage" aria-label="Add and manage">
+      <h2 class="title" style="font-size: 18px">Add and manage</h2>
+      <div class="forms">
+        <form id="f-charge">
+          <span class="title" style="font-size: 15px">Start a charge</span>
+          <label>Bay<select name="charger_id" id="f-bay" required></select></label>
+          <label>Driver<select name="driver_id" id="f-driver"></select></label>
+          <label>Payment<select name="mode" id="f-mode">
+            <option value="paid">Paid now</option>
+            <option value="free">Free Charge Day</option>
+            <option value="tab">Crew Tab (pay by midnight)</option>
+            <option value="walkin">Walk-in customer</option>
+          </select></label>
+          <button class="btn btn-green" type="submit">Start charge</button>
+        </form>
+        <form id="f-driver-new">
+          <span class="title" style="font-size: 15px">Register a driver</span>
+          <label>Full name<input name="name" required maxlength="80" autocomplete="off"></label>
+          <label>Phone<input name="phone" required inputmode="tel" maxlength="16" autocomplete="off"></label>
+          <label>Plate number<input name="plate" required maxlength="20" autocomplete="off"></label>
+          <label>Area<input name="area" maxlength="40" autocomplete="off"></label>
+          <button class="btn btn-dark" type="submit">Add to waiting list</button>
+        </form>
+        <form id="f-crew">
+          <span class="title" style="font-size: 15px">Create a crew</span>
+          <label>Crew name<input name="name" required maxlength="40" autocomplete="off"></label>
+          <button class="btn btn-dark" type="submit">Create crew</button>
+          <hr style="border: 0; border-top: 1px solid var(--line); width: 100%; margin: 8px 0">
+          <span class="title" style="font-size: 15px">Demo data</span>
+          <span class="muted small">Wipe everything and reload the sample crews, drivers and history.</span>
+          <button class="btn" type="button" id="reset">Reset demo data</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="common.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

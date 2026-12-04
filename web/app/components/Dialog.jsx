@@ -1,0 +1,52 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Icon from "../../shared/components/Icon.jsx";
+
+// Windows on screen, newest last. One can open on top of another (e.g. typing in a vehicle on a new proforma);
+// Escape closes only the top one.
+const stack = [];
+
+/**
+ * A centred pop-up window. Closes with the X, the Escape key, or a click outside.
+ * Forms pass closeOnOutside={false} so a stray click doesn't lose what was typed.
+ */
+export default function Dialog({ title, onClose, children, width = 480, closeOnOutside = true }) {
+  const closeRef = useRef(null);
+  const boxRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [opener] = useState(() => document.activeElement);   // what had focus when it opened, to go back to
+
+  useEffect(() => {
+    const me = {};
+    stack.push(me);
+    // Keep focus on a field inside the dialog that asked for it (autoFocus); otherwise focus the close button.
+    if (!boxRef.current?.contains(document.activeElement)) closeRef.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape" && stack[stack.length - 1] === me) onCloseRef.current(); };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      stack.splice(stack.indexOf(me), 1);
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      if (opener && opener.isConnected && opener !== document.body) opener.focus?.();
+    };
+  }, []);
+
+  return createPortal(
+    <div className="dialog-overlay" onMouseDown={() => closeOnOutside && onCloseRef.current()}>
+      <div ref={boxRef} className="dialog" role="dialog" aria-modal="true" aria-label={title} style={{ maxWidth: width }}
+        onMouseDown={(e) => e.stopPropagation()}>
+        <div className="dialog-head">
+          <h2 className="title">{title}</h2>
+          <button ref={closeRef} type="button" className="circle dialog-close" onClick={() => onCloseRef.current()} aria-label="Close">
+            <Icon name="x" size={20} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}

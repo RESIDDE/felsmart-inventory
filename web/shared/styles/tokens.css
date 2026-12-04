@@ -1,0 +1,106 @@
+/* Design tokens: warm near-black, dark glass cards and one accent colour per business.
+   Every colour, radius, shadow and font comes from here. Felsmart is orange (below); the other businesses
+   swap the accent and the background glow at the bottom of this file. */
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --bg: #0C0B0A;
+  --glow-a: rgba(132, 78, 38, 0.30);
+  --glow-b: rgba(96, 60, 32, 0.16);
+  --bg-glow: radial-gradient(1200px 700px at 50% -10%, var(--glow-a), transparent 60%),
+             radial-gradient(900px 600px at 100% 30%, var(--glow-b), transparent 60%);
+  --card: linear-gradient(160deg, #2A2724 0%, #1D1B19 55%, #181715 100%);
+  --card-solid: #1D1B19;
+  --card-raised: #2A2724;
+  --surface: #1D1B19;                       /* solid fallback for panels and menus */
+  --surface-2: rgba(255, 255, 255, 0.045);  /* fills inside cards: inputs, tiles, rows */
+  --surface-3: rgba(255, 255, 255, 0.08);   /* hover, slots, empty chart cells */
+  --grey-soft: rgba(255, 255, 255, 0.08);
+  --sage: linear-gradient(180deg, #5E675F 0%, #444C46 34%, #2B302C 70%, #1F2220 100%);
+  --sage-line: rgba(214, 228, 200, 0.18);
+  --glass: rgba(24, 22, 20, 0.72);
+
+  /* text */
+  --ink: #F5F2ED;
+  --ink-2: #CFC9C0;
+  --muted: #958E85;
+  --on-light: #141210;     /* text on white or orange fills */
+  --on-dark: #CFC9C0;
+  --on-dark-muted: #958E85;
+
+  /* lines */
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.05);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-dark: rgba(255, 255, 255, 0.10);
+
+  /* accents */
+  --accent: #F0703F;               /* the business colour: primary actions, key numbers, active states */
+  --accent-deep: #D9572B;
+  --accent-rgb: 240, 112, 63;
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
+  --accent-line: rgba(var(--accent-rgb), 0.38);
+  --accent-hover: #FF8A5B;
+  --accent-grad: linear-gradient(180deg, #F57D4E, #E2602F);
+  --accent-grad-hover: linear-gradient(180deg, #FF8C5E, #EC6935);
+  --accent-tile: linear-gradient(150deg, #FF9566 0%, #E8622F 45%, #9E3A17 100%);
+  --amber: #F5B843;                /* warnings: part paid, reserved, expiring */
+  --amber-soft: rgba(245, 184, 67, 0.13);
+  --amber-line: rgba(245, 184, 67, 0.32);
+  --amber-ink: #F3CE8A;
+  --lime: #D8E27C;                 /* good: paid, available */
+  --lime-soft: rgba(216, 226, 124, 0.12);
+  --rose: #EE7D74;                 /* problems: overdue, void */
+  --rose-soft: rgba(238, 125, 116, 0.14);
+  --rose-line: rgba(238, 125, 116, 0.35);
+
+  /* older names, kept so every component maps onto the new palette */
+  --green: var(--accent);
+  --green-dark: var(--accent);
+  --green-soft: var(--accent-soft);
+  --green-line: var(--accent-line);
+  --mint: var(--amber);
+  --orange: var(--amber);
+  --ink-raised: rgba(255, 255, 255, 0.05);
+  --ink-hover: rgba(255, 255, 255, 0.09);
+
+  /* focus */
+  --focus: rgba(var(--accent-rgb), 0.75);
+  --focus-soft: rgba(var(--accent-rgb), 0.22);
+
+  /* shape */
+  --radius-sm: 14px;
+  --radius: 26px;
+  --radius-lg: 32px;
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 50px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.55);
+
+  /* type */
+  --font: Inter, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --display: "Inter Tight", Inter, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+}
+
+/* ---------------------------------------------------------------- one accent per business */
+:root[data-biz="sunny"] {
+  --accent: #4C8DFF; --accent-deep: #2F6FE0; --accent-rgb: 76, 141, 255; --accent-hover: #7AAAFF;
+  --accent-grad: linear-gradient(180deg, #5E9BFF, #3374EA);
+  --accent-grad-hover: linear-gradient(180deg, #74A9FF, #4383F2);
+  --accent-tile: linear-gradient(150deg, #8DB6FF 0%, #3F7FEF 45%, #173E8E 100%);
+  --glow-a: rgba(40, 78, 150, 0.30); --glow-b: rgba(30, 56, 110, 0.18);
+}
+:root[data-biz="agro"] {
+  --accent: #3FBF7F; --accent-deep: #2A9E63; --accent-rgb: 63, 191, 127; --accent-hover: #66D49A;
+  --accent-grad: linear-gradient(180deg, #52CC8E, #2C9F64);
+  --accent-grad-hover: linear-gradient(180deg, #66D6A0, #34AE6F);
+  --accent-tile: linear-gradient(150deg, #8BE0B2 0%, #34AE6F 45%, #155C37 100%);
+  --glow-a: rgba(40, 110, 70, 0.28); --glow-b: rgba(30, 84, 52, 0.18);
+}
+:root[data-biz="properties"] {
+  --accent: #9B7BFF; --accent-deep: #7B5CE8; --accent-rgb: 155, 123, 255; --accent-hover: #B49CFF;
+  --accent-grad: linear-gradient(180deg, #A98CFF, #7C5CEB);
+  --accent-grad-hover: linear-gradient(180deg, #B79EFF, #8A6CF0);
+  --accent-tile: linear-gradient(150deg, #C6B3FF 0%, #8466F0 45%, #3C2789 100%);
+  --glow-a: rgba(88, 60, 150, 0.30); --glow-b: rgba(64, 44, 112, 0.18);
+}

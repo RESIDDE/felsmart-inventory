@@ -1,0 +1,256 @@
+/* Invoices, receipts, proformas and sale agreements: a white A4 sheet on screen, and the only thing that prints.
+   Receipts and agreements (.one-page) are exactly one sheet: Letterhead.jsx scales their content down when it's
+   long. Invoices and proformas run onto more pages. Narrow screens reflow the paper (the "doc" container rules). */
+
+.doc-page { display: flex; flex-direction: column; align-items: center; gap: 16px; container: doc / inline-size; overflow-x: auto; }
+.doc-hint { width: 100%; max-width: 210mm; }
+
+.paper {
+  --p-ink: #1A1614; --p-muted: #6E665E; --p-line: #E4DED7; --p-soft: #F6F3EF; --p-red: #FF3A20;
+  position: relative; overflow: hidden; flex: 0 0 auto; width: 210mm; min-height: 297mm;
+  display: flex; flex-direction: column; padding: 13mm 15mm 9mm;
+  background: #FFFFFF; color: var(--p-ink); border-radius: 4px; box-shadow: var(--shadow-lg);
+  font-family: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 12px; line-height: 1.45;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.paper.one-page { height: 297mm; }
+.paper-fit { flex: 1 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+/* ---- letterheads (Letterhead.jsx) */
+.lh-felsmart { --lh-ink: #1A1614; --lh-accent: #EF4A2F; }
+.lh-sunny { --lh-ink: #2C4A3B; --lh-accent: #A8906B; }
+.lh { display: flex; flex-direction: column; gap: 16px; }
+.lh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+.lh-brand { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.lh-logo { display: block; height: 48px; width: auto; max-width: 440px; object-fit: contain; object-position: left; }
+.lh-felsmart .lh-logo { height: 58px; max-width: 100%; }
+.lh-tagline { margin: 0; font-size: 13.5px; color: var(--p-ink); }
+.lh-contact { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 12px; text-align: right; }
+.lh-contact b { font-size: 14.5px; font-weight: 600; }
+.lh-caps, .lf-caps { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--p-muted); }
+.lh-rule { position: relative; height: 3px; }
+.lh-rule::before { content: ""; position: absolute; left: 0; right: 0; top: 1px; height: 1px; background: var(--p-line); }
+.lh-rule i { position: absolute; left: 0; top: 0; width: 58px; height: 3px; background: var(--lh-accent); }
+.lh-sunny-brand { display: flex; flex-direction: column; gap: 5px; padding-left: 22px; border-left: 3px solid var(--lh-ink); }
+.lh-sunny-brand b { font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: 0.005em; color: var(--lh-ink); }
+.lh-sunny-brand span { font-size: 12.5px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--lh-ink); }
+.lh-sunny-brand small { margin-top: 8px; font-size: 10px; color: var(--p-muted); }
+.lh-sunny-contact { flex: 0 0 auto; width: 38%; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.lh-sunny-contact b { font-size: 13px; font-weight: 600; color: var(--lh-ink); }
+.doc-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+.doc-title h2 { font-family: var(--display); font-size: 26px; font-weight: 500; line-height: 1.1; letter-spacing: 0.01em; text-transform: uppercase; color: var(--p-ink); }
+.paper.lh-sunny .doc-title h2 { color: var(--lh-ink); }
+.doc-meta { margin: 0; display: flex; gap: 22px; }
+.doc-meta div { display: flex; flex-direction: column; gap: 1px; text-align: right; }
+.doc-meta dt { font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--p-muted); }
+.doc-meta dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lf { display: flex; flex-direction: column; gap: 12px; }
+.lf-meta { margin: 0; font-size: 9.5px; color: var(--p-muted); }
+.lf-cols { display: flex; justify-content: space-between; gap: 24px; padding-top: 14px; border-top: 1px solid var(--p-line); font-size: 11.5px; }
+.lf-cols > div { display: flex; flex-direction: column; gap: 4px; }
+.lf-address { color: var(--p-muted); max-width: 290px; }
+.lf-right { align-items: flex-end; text-align: right; }
+.lf-bar { display: flex; align-items: center; gap: 14px; }
+.lf-felsmart .lf-bar span { color: var(--lh-accent); font-size: 21px; font-weight: 700; font-style: italic; letter-spacing: -0.5px; line-height: 1; }
+.lf-felsmart .lf-bar i { flex: 1; height: 3px; background: var(--p-ink); }
+.lf-sunny .lf-cols > div { flex: 1; }
+.lf-sunny .lf-caps { margin-bottom: 4px; letter-spacing: 0.2em; color: var(--lh-ink); }
+.lf-sunny .lf-bar { gap: 0; }
+.lf-sunny .lf-bar i { flex: 1; height: 4px; background: var(--lh-ink); }
+.lf-sunny .lf-bar i:first-child { flex: 0 0 58px; background: var(--lh-accent); }
+.paper-proforma .lf, .paper-agreement .lf { margin-top: auto; }
+.paper b { font-weight: 600; }
+.paper-label { display: block; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--p-muted); margin-bottom: 6px; }
+
+.paper-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+.paper-brand { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.paper-logo { display: block; height: 34px; width: auto; max-width: 300px; object-fit: contain; object-position: left; }
+.paper-company { display: flex; flex-direction: column; gap: 2px; color: var(--p-muted); font-size: 12px; }
+.paper-company b { color: var(--p-ink); font-size: 13px; }
+.paper-title { text-align: right; flex: 0 0 auto; }
+.paper-title h2 { font-family: var(--display); font-size: 30px; font-weight: 500; letter-spacing: -0.01em; text-transform: uppercase; color: var(--p-ink); margin-bottom: 10px; }
+.paper-title dl { margin: 0; display: grid; gap: 3px; }
+.paper-title dl div { display: flex; justify-content: flex-end; gap: 14px; }
+.paper-title dt { color: var(--p-muted); }
+.paper-title dd { margin: 0; font-weight: 600; min-width: 96px; font-variant-numeric: tabular-nums; }
+.paper-rule { height: 4px; background: var(--p-red); border-radius: 2px; margin: -6px 0 -4px; }
+
+.paper-parties { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.paper-party { display: flex; flex-direction: column; gap: 2px; max-width: 360px; }
+.paper-party b { font-size: 15px; }
+.paper-party span { color: var(--p-muted); }
+.paper-bank { text-align: right; align-items: flex-end; }
+.paper-bank-one { display: flex; flex-direction: column; gap: 2px; align-items: inherit; }
+.paper-bank-one + .paper-bank-one { margin-top: 8px; }
+.paper-proforma .paper-foot { margin-top: auto; }   /* no signature lines above it to push it down */
+.paper-bank .paper-acct { color: var(--p-ink); font-size: 18px; font-weight: 600; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+
+.paper-table { width: 100%; border-collapse: collapse; }
+.paper-table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--p-muted); padding: 10px 12px; background: var(--p-soft); }
+.paper-table td { padding: 14px 12px; border-bottom: 1px solid var(--p-line); vertical-align: top; }
+.paper-table td b { display: block; font-size: 14px; }
+.paper-table td small { display: block; color: var(--p-muted); font-size: 11.5px; margin-top: 3px; }
+.paper-table .n { width: 34px; color: var(--p-muted); }
+.paper-table .right { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 500; }
+
+.paper-sum { display: flex; justify-content: space-between; align-items: flex-start; gap: 28px; }
+.paper-words { flex: 1 1 auto; max-width: 400px; }
+.paper-words p { font-style: italic; }
+.paper-totals { margin: 0; flex: 0 0 300px; display: flex; flex-direction: column; }
+.paper-totals div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 12px; }
+.paper-totals dt { color: var(--p-muted); }
+.paper-totals dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
+.paper-totals .grand { background: var(--p-ink); color: #FFFFFF; border-radius: 4px; padding: 11px 12px; margin-top: 4px; }
+.paper-totals .grand dt { color: rgba(255, 255, 255, 0.75); }
+.paper-totals .grand dd { font-size: 17px; font-weight: 600; }
+
+.paper-note p { color: var(--p-ink); white-space: pre-line; }
+.paper-plan { width: 100%; max-width: 520px; border-collapse: collapse; }
+.paper-plan td { padding: 6px 10px; border-bottom: 1px solid var(--p-line); }
+.paper-plan td:nth-child(2) { color: var(--p-muted); }
+.paper-plan .right { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.paper-next { align-self: flex-end; color: var(--p-ink); }
+.paper .wordmark-name { color: var(--p-ink); }
+
+/* receipt */
+.paper-receipt { display: flex; gap: 28px; align-items: stretch; }
+.receipt-lines { flex: 1 1 auto; margin: 0; display: flex; flex-direction: column; }
+.receipt-lines div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 11px 0; border-bottom: 1px dashed var(--p-line); }
+.receipt-lines dt { color: var(--p-muted); }
+.receipt-lines dd { margin: 0; }
+.receipt-amount {
+  flex: 0 0 220px; display: flex; flex-direction: column; justify-content: center; gap: 6px; text-align: center;
+  border: 2px solid var(--p-ink); border-radius: 6px; padding: 18px;
+}
+.receipt-amount span { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--p-muted); }
+.receipt-amount b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.receipt-account { align-self: flex-end; width: 340px; flex: 0 0 auto; }
+.paper-thanks { text-align: center; color: var(--p-muted); font-style: italic; }
+
+.paper-sign { margin-top: auto; padding-top: 40px; display: flex; justify-content: space-between; gap: 40px; }
+.paper-sign div { flex: 0 1 260px; display: flex; flex-direction: column; gap: 8px; color: var(--p-muted); font-size: 12px; }
+.paper-sign span { display: block; border-bottom: 1px solid var(--p-ink); height: 34px; }
+.paper-sign .is-signed span { position: relative; }
+.paper-sign .is-signed img { position: absolute; left: 0; bottom: -6px; height: 64px; max-width: 100%; object-fit: contain; object-position: left bottom; }
+.paper-sign .is-signed b { color: var(--p-ink); font-weight: 600; }
+.paper-sign .is-signed small { font-size: 11px; margin-top: -6px; }
+/* the company stamp, pressed over the company's signature line: placed over the paper, so it never moves anything */
+.stamp { display: block; pointer-events: none; user-select: none; mix-blend-mode: multiply; }
+.paper-sign .paper-sign-co span { position: relative; }
+.stamp-sign { position: absolute; right: 14px; bottom: -22px; width: 116px; height: 116px; transform: rotate(-8deg); opacity: .9; }
+.agr-sign-line .stamp-agr, .agr-sign-line img.stamp-agr { position: absolute; left: auto; right: -6px; bottom: -16px; width: 86px; height: 86px; max-width: none; transform: rotate(-8deg); opacity: .9; }
+.paper-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--p-line); color: var(--p-muted); font-size: 11px; }
+
+.paper-void {
+  position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); pointer-events: none;
+  font-family: var(--display); font-size: 170px; font-weight: 600; letter-spacing: 0.08em; line-height: 1;
+  color: rgba(210, 40, 30, 0.13); border: 10px solid rgba(210, 40, 30, 0.13); border-radius: 24px; padding: 6px 34px;
+}
+.paper-void-note { color: #B3261E; font-weight: 500; border: 1px solid rgba(179, 38, 30, 0.35); background: rgba(179, 38, 30, 0.06); border-radius: 4px; padding: 10px 12px; }
+
+/* Felsmart's vehicle sale agreement: compact, so it fits one sheet */
+.paper-agreement { font-size: 10.5px; line-height: 1.42; }
+.paper-agreement .paper-fit { gap: 13px; }
+.paper-agreement .doc-title h2 { font-size: 22px; }
+.paper-agreement .paper-title h2 { font-size: 24px; max-width: 260px; line-height: 1.15; }
+.agr-intro { margin: 0; font-size: 11px; line-height: 1.55; }
+.agr-section { display: flex; flex-direction: column; gap: 6px; }
+.agr-section h3 { display: flex; align-items: center; gap: 8px; font-family: inherit; font-size: 9.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--p-ink); }
+.agr-section h3 span { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--p-ink); color: #FFFFFF; font-size: 9px; letter-spacing: 0; }
+.agr-section h3 em { margin-left: 4px; font-style: normal; font-weight: 400; font-size: 10px; letter-spacing: 0; text-transform: none; color: var(--p-muted); }
+.agr-section p { margin: 0; }
+.agr-specs { margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 14px; }
+.agr-specs div { display: flex; flex-direction: column; padding: 4px 0; border-bottom: 1px dashed var(--p-line); }
+.agr-specs dt { font-size: 9px; color: var(--p-muted); }
+.agr-specs dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.agr-money { margin: 0; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+.agr-money div { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border: 1px solid var(--p-line); border-radius: 4px; }
+.agr-money .agr-price { border: 1.5px solid var(--p-ink); }
+.agr-money dt { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--p-muted); }
+.agr-money dd { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.agr-money dd small { display: block; font-size: 9.5px; color: var(--p-muted); }
+.agr-terms { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.agr-small { margin: 0; color: var(--p-muted); font-size: 10px; }
+.agr-sign-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.agr-sign { display: flex; flex-direction: column; gap: 3px; font-size: 9.5px; }
+.agr-sign .paper-label { margin-bottom: 0; font-size: 9px; }
+.agr-sign-line { position: relative; height: 40px; border-bottom: 1px solid var(--p-ink); }
+.agr-sign-line img { position: absolute; left: 0; bottom: -3px; height: 48px; max-width: 100%; object-fit: contain; object-position: left bottom; }
+.agr-sign dl { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.agr-sign dl div { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 4px; min-height: 14px; border-bottom: 1px dotted var(--p-line); }
+.agr-sign dt { color: var(--p-muted); }
+.agr-sign dd { margin: 0; overflow-wrap: anywhere; }
+.agr-sign small { color: var(--p-muted); font-size: 8.5px; }
+
+/* narrow screens (phones): the paper reflows to the width. Download copies are drawn outside any "doc" container,
+   so they keep the A4 layout. */
+@container doc (max-width: 760px) {
+  .paper, .paper.one-page { width: 100%; height: auto; min-height: 0; padding: 28px 20px 24px; font-size: 12px; }
+  .paper-fit { gap: 20px; }
+  .paper-head, .lh-top, .paper-sum, .paper-receipt, .lf-cols { flex-direction: column; }
+  .lh-contact, .lf-right { align-items: flex-start; text-align: left; padding-top: 0; }
+  .lh-sunny-contact { width: auto; }
+  .lh-logo, .lh-felsmart .lh-logo { height: auto; width: 100%; max-width: 100%; max-height: 60px; }
+  .doc-title { flex-direction: column; align-items: flex-start; }
+  .doc-meta { flex-wrap: wrap; gap: 8px 18px; }
+  .doc-meta div { text-align: left; }
+  .paper-title { text-align: left; }
+  .paper-title dl div { justify-content: flex-start; }
+  .paper-totals, .receipt-account { flex-basis: auto; width: 100%; }
+  .receipt-amount { flex-basis: auto; }
+  .receipt-lines div { grid-template-columns: 1fr; gap: 2px; }
+  .paper-bank { text-align: left; align-items: flex-start; }
+  .paper-void { font-size: 90px; }
+  .paper-agreement { font-size: 11.5px; }
+  .agr-specs { grid-template-columns: 1fr 1fr; }
+  .agr-money { grid-template-columns: 1fr; }
+  .agr-sign-grid { grid-template-columns: 1fr; gap: 22px; }
+  .agr-sign { font-size: 11px; }
+  .agr-sign dl div { grid-template-columns: 74px minmax(0, 1fr); }
+}
+
+/* the customer's signing page: /r/<business>/<link> */
+.rs-page { width: 100%; max-width: 900px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 16px; }
+.rs-head { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.rs-brand { display: flex; align-items: center; gap: 12px; }
+.rs-brand div { display: flex; flex-direction: column; }
+.rs-brand b { font-weight: 500; font-size: 17px; }
+.rs-brand span { color: var(--muted); font-size: 13px; }
+.rs-downloads { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rs-note.good svg { color: var(--accent); }
+.rs-paper { display: flex; justify-content: center; container: doc / inline-size; overflow-x: auto; }
+.rs-sign { display: flex; flex-direction: column; gap: 16px; }
+.rs-sign .btn-primary { align-self: flex-start; }
+.sig-pad { display: block; width: 100%; height: 180px; border-radius: 14px; background: #FFFFFF; border: 1px solid var(--line-strong); touch-action: none; cursor: crosshair; }
+.rs-foot { text-align: center; color: var(--muted); font-size: 12px; }
+.rs-broken { max-width: 460px; margin: 12vh auto 0; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.rs-broken h1 { font-size: 24px; font-weight: 400; }
+.paper-capture { position: fixed; left: -10000px; top: 0; width: 210mm; pointer-events: none; }
+.paper-capture .paper { box-shadow: none; border-radius: 0; }
+
+/* the share panel on a receipt (staff) */
+.share-card { width: 100%; max-width: 210mm; display: flex; flex-direction: column; gap: 14px; }
+.share-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.share-link .input { flex: 1 1 260px; min-width: 0; font-size: 13px; }
+.share-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.share-sig { height: 44px; background: #FFFFFF; border-radius: 8px; padding: 4px 10px; }
+
+@media print {
+  /* invoices and proformas: page margins top and bottom, so a long one continues neatly on the next page */
+  @page { size: A4; margin: 12mm 0; }
+  /* receipts and agreements are a whole sheet, letterhead to the edges */
+  @page sheet { size: A4; margin: 0; }
+  :root { color-scheme: light; }   /* otherwise Chrome paints the page margins dark */
+  html, body { background: #FFFFFF !important; }
+  .a-rail, .a-header, .a-tabbar, .toasts, .doc-hint, .share-card, .skip-link,
+  .rs-head, .rs-note, .rs-sign, .rs-foot, .rs-page > .void-note { display: none !important; }
+  .a-shell, .a-content { display: block; }
+  .a-main { padding: 0 !important; max-width: none; }
+  .doc-page, .rs-paper { display: block; overflow: visible; }
+  .rs-page { padding: 0; max-width: none; }
+  .paper { width: 210mm; min-height: 273mm; padding: 0 15mm; border-radius: 0; box-shadow: none;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .paper-sign { break-inside: avoid; break-after: avoid; }
+  .lf, .paper-foot { break-inside: avoid; }
+  .paper.one-page { page: sheet; height: 296mm; min-height: 0; padding: 13mm 15mm 9mm; break-inside: avoid; }
+}

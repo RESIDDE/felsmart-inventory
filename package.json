@@ -1,0 +1,25 @@
+{
+  "name": "felsmart-group-erp",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Felsmart Group ERP: dashboards for Felsmart (vehicles), FEL Sunny (electronics), FEL Agro (farming) and FEL Properties (land, houses and rentals). React + Vite on Vercel, Supabase (database and the api Edge Function) behind it.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy:api": "supabase functions deploy api --remote=vodhnbzxyefbyodhxxeu --no-verify-jwt --use-api"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "jspdf": "^4.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.6"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "supabase": "^3.5.0",
+    "vite": "^8.3.8"
+  }
+}

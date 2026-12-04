@@ -1,0 +1,66 @@
+/* Chart styles (see shared/components/Charts.jsx). Colours come from the business's theme (--accent, --lime, --amber). */
+
+/* ---------------------------------------------------------------- chart cards */
+.chart-card { display: flex; flex-direction: column; gap: 22px; min-height: 320px; }
+.chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
+.chart-head h2 { font-size: 20px; font-weight: 400; }
+.chart-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.metric { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.metric-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.metric-label svg { color: var(--accent); flex: 0 0 auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+
+/* ---------------------------------------------------------------- smooth trend lines */
+.trend { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; width: 100%; }
+.trend-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--muted); text-align: right; padding: 0 0 26px; font-variant-numeric: tabular-nums; }
+.trend-plot { position: relative; padding-bottom: 26px; }
+.trend-plot svg { display: block; width: 100%; overflow: visible; }
+.trend-plot .grid { stroke: rgba(255, 255, 255, 0.08); stroke-dasharray: 3 4; }
+.trend-plot .guide { stroke: rgba(255, 255, 255, 0.28); }
+.trend-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; box-shadow: 0 0 0 3px var(--card-solid); pointer-events: none; }
+.trend-cols { position: absolute; inset: 0 0 26px; display: flex; }
+.trend-col { flex: 1 1 0; cursor: crosshair; }
+.trend-tip {
+  position: absolute; top: -4px; transform: translateX(12px); z-index: 2; pointer-events: none; min-width: 190px;
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; font-size: 12px; color: var(--ink-2);
+  background: var(--card-raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
+}
+.trend-tip.left { transform: translateX(calc(-100% - 12px)); }
+.trend-tip > b { color: var(--ink); font-size: 13px; font-weight: 600; }
+.trend-tip span { display: flex; align-items: center; gap: 6px; }
+.trend-tip span b { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
+.trend-tip i { width: 8px; height: 8px; border-radius: 50%; }
+.trend-x { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; }
+.trend-x span { position: absolute; transform: translateX(-50%); font-size: 12px; color: var(--muted); }
+.trend-x span:first-child { transform: none; }
+.trend-x span:last-child { transform: translateX(-100%); }
+.trend-x span.now { color: var(--ink); font-weight: 600; }
+
+/* ---------------------------------------------------------------- square columns */
+.squares { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+.sq-col { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.sq-stack { display: flex; flex-direction: column-reverse; gap: 5px; width: 100%; max-width: 34px; }
+.sq-stack i { display: block; aspect-ratio: 1 / 1; border-radius: 9px; background: rgba(255, 255, 255, 0.06); }
+.sq-stack i.on { background: linear-gradient(160deg, #FFD27A, var(--amber)); box-shadow: 0 4px 12px rgba(245, 184, 67, 0.2); }
+.sq-stack i.on.accent { background: var(--accent-grad); box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.25); }
+.sq-col span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sq-col.today span { color: var(--ink); font-weight: 600; }
+
+/* ---------------------------------------------------------------- gauge */
+.gauge { position: relative; width: 100%; max-width: 340px; margin: 0 auto; }
+.gauge svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gauge line { stroke: rgba(255, 255, 255, 0.16); stroke-width: 3; }
+.gauge line.on { stroke: #FFFFFF; }
+.gauge .needle { stroke: var(--accent); stroke-width: 3; }
+.gauge .needle-dot { fill: var(--accent); }
+.gauge-center { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.gauge-label { position: absolute; left: 0; right: 0; top: 47%; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.82); }
+.gauge-center b { font-family: var(--display); font-weight: 500; font-size: 56px; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- waves */
+.waves { display: block; width: 100%; overflow: visible; }
+.waves path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.waves .w1 { stroke: rgba(255, 255, 255, 0.28); }
+.waves .w2 { stroke: var(--accent); }
+.waves .w3 { stroke: var(--amber); }

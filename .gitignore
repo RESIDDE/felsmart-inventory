@@ -1,0 +1,13 @@
+node_modules/
+dist/
+server/data/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+**/server/data/
+*.db
+*.sqlite*
+.env.*
+supabase/.temp/
+.vercel/
