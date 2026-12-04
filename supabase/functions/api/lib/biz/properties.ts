@@ -82,6 +82,10 @@ async function onVoid(con: Db, now: Now, sale: R, _items: Line[]) {
   for (const u of back) await log(con, now, "unit.returned", `Back on sale: ${sale.invoice_no} was voided`, "unit", u.id);
 }
 
+async function onRelease(con: Db, now: Now, sale: R, _items: Line[]) {
+  await con.run("UPDATE units SET status = 'available', sale_id = NULL, updated_at = ? WHERE sale_id = ?", ts(now), sale.id);
+}
+
 async function stockForForms(con: Db) {
   return (await con.rows(`${UNIT_SQL} WHERE u.purpose = 'sale' AND u.status IN ('available', 'reserved') ORDER BY e.name, u.id`))
     .map((u) => ({
@@ -358,6 +362,57 @@ async function leaseList(con: Db, now: Now) {
   };
 }
 
+async function removeEstate(con: Db, now: Now, id: number) {
+  const e = await con.one("SELECT name FROM estates WHERE id = ?", id);
+  if (!e) throw new AppError("That estate or building isn't on record.", 404);
+  if (await con.one("SELECT 1 FROM units WHERE estate_id = ?", id)) throw new AppError(`${e.name} has properties in it, so it can't be deleted.`);
+  await con.run("DELETE FROM estates WHERE id = ?", id);
+  await log(con, now, "estate.deleted", `Deleted ${e.name}`, "estate", id);
+  return { ok: true };
+}
+
+/**
+ * Correct a lease (same number): tenant, contact, rent, service charge, deposit, notes. The start date and length can
+ * change only until the first rent is billed; after that, extend or end it. New rent applies to bills from now on.
+ */
+async function editLease(con: Db, now: Now, id: number, body: any) {
+  const l = await con.one("SELECT * FROM leases WHERE id = ?", id);
+  if (!l) throw new AppError("That lease isn't on record.", 404);
+  if (l.status !== "active") throw new AppError("This lease has ended, so it can't be changed.");
+  const billed = !!(await con.one("SELECT 1 FROM rent_bills WHERE lease_id = ?", id));
+  let start = l.start_on;
+  let end = l.end_on;
+  if (!billed && T(get(body, "start_on"))) {
+    start = dayField(body, "start_on", "start date", now)!;
+    const months = whole(get(body, "months"), "Length of lease", 1, 240, true)!;
+    end = addDays(addMonths(start, months), -1);
+  }
+  const period = get(body, "period") || l.period;
+  if (!has(PERIOD_MONTHS, period)) throw new AppError("Choose yearly or monthly rent.");
+  if (billed && period !== l.period) throw new AppError("Rent has been billed on this lease, so yearly or monthly can't change.");
+  const name = text(body, "tenant_name", 120, "Enter the tenant's name.");
+  const rent = money(get(body, "rent"), "Rent");
+  await con.run("UPDATE leases SET tenant_name = ?, tenant_phone = ?, tenant_email = ?, start_on = ?, end_on = ?, rent = ?, period = ?, " +
+    "service_charge = ?, deposit = ?, notes = ? WHERE id = ?", name, text(body, "tenant_phone", 40), text(body, "tenant_email", 120),
+    start, end, rent, period, money(get(body, "service_charge"), "Service charge", false, true),
+    money(get(body, "deposit"), "Caution deposit", false, true), text(body, "notes", 400), id);
+  await log(con, now, "lease.edited", `Edited lease ${l.lease_no}` + (l.rent !== rent ? `: rent ${naira(l.rent)} → ${naira(rent)}` : ""), "unit", l.unit_id);
+  return { ok: true, id };
+}
+
+/** Delete a lease that was never billed (made by mistake): the property is vacant again. */
+async function removeLease(con: Db, now: Now, id: number) {
+  const l = await con.one("SELECT * FROM leases WHERE id = ?", id);
+  if (!l) throw new AppError("That lease isn't on record.", 404);
+  if (await con.one("SELECT 1 FROM rent_bills WHERE lease_id = ?", id)) {
+    throw new AppError(`Rent has been billed on ${l.lease_no}, so it can't be deleted. End the lease instead (or void its rent bills first).`);
+  }
+  await con.run("DELETE FROM leases WHERE id = ?", id);
+  if (l.status === "active") await con.run("UPDATE units SET status = 'available', updated_at = ? WHERE id = ? AND status = 'let'", ts(now), l.unit_id);
+  await log(con, now, "lease.deleted", `Deleted lease ${l.lease_no} to ${l.tenant_name} (never billed)`, "unit", l.unit_id);
+  return { ok: true };
+}
+
 async function createLease(con: Db, now: Now, body: any) {
   const unitId = toInt(get(body, "unit_id"));
   if (Number.isNaN(unitId)) throw new AppError("Choose the property to let.");
@@ -518,9 +573,12 @@ routes.get("/rentals", (c) => leaseList(c.con, c.now));
 routes.post("/leases", (c) => createLease(c.con, c.now, c.body));
 routes.post("/leases/(\\d+)/bill", (c) => billRent(c.con, c.now, c.arg(1), c.body));
 routes.post("/leases/(\\d+)/end", (c) => endLease(c.con, c.now, c.arg(1), c.body));
+routes.post("/estates/(\\d+)/delete", (c) => removeEstate(c.con, c.now, c.arg(1)));
+routes.post("/leases/(\\d+)/edit", (c) => editLease(c.con, c.now, c.arg(1), c.body));
+routes.post("/leases/(\\d+)/delete", (c) => removeLease(c.con, c.now, c.arg(1)));
 routes.post("/leases/(\\d+)/extend", (c) => extendLease(c.con, c.now, c.arg(1), c.body));
 
 export const properties: Business = {
   key: "properties", ITEM, REQUIRES_ITEM: true, PLANS: true, LINK, TABLES: ["rent_bills", "leases", "units", "estates"],
-  lineFor, canSell, onSold, onVoid, stockForForms, linkExists, linkOptions, counts, dashboard, routes,
+  lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions, counts, dashboard, routes,
 };

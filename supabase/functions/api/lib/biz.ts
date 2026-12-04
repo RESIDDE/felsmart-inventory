@@ -28,6 +28,8 @@ export interface Business {
   canSell(con: Db, itemId: number, qty: number): Promise<boolean>;
   onSold(con: Db, now: Now, saleId: number, items: Line[], customerName: string, invoiceNo: string): Promise<void>;
   onVoid(con: Db, now: Now, sale: Record<string, any>, items: Line[]): Promise<void>;
+  /** A sale is being edited: put its items back in stock, quietly (onSold runs again with the new lines). */
+  onRelease(con: Db, now: Now, sale: Record<string, any>, items: Line[]): Promise<void>;
   stockForForms(con: Db): Promise<any[]>;
   linkExists(con: Db, id: number): Promise<boolean>;
   linkOptions(con: Db): Promise<any[]>;

@@ -119,6 +119,16 @@ async function onVoid(con: Db, now: Now, sale: R, _items: Line[]) {
   await agreements.voidForSale(con, now, sale);
 }
 
+/** Editing a sale: its vehicles go back to available until the edited sale takes them again. */
+async function onRelease(con: Db, now: Now, sale: R, _items: Line[]) {
+  const live = await con.one("SELECT agreement_no FROM agreements WHERE sale_id = ? AND status = 'active' LIMIT 1", sale.id);
+  if (live) {
+    throw new AppError(`This sale has agreement ${live.agreement_no}, made with these details. Void the agreement first ` +
+      "(Agreements page), edit the sale, then make a new agreement.");
+  }
+  await con.run("UPDATE vehicles SET status = 'available', sale_id = NULL, updated_at = ? WHERE sale_id = ?", ts(now), sale.id);
+}
+
 /** Vehicles that can go on a sale or proforma: everything not yet sold. */
 async function stockForForms(con: Db) {
   const found = await con.rows("SELECT * FROM vehicles WHERE status != 'sold' ORDER BY make, model, year DESC NULLS LAST, id");
@@ -886,12 +896,14 @@ routes.post("/agreements/(\\d+)/unsign", (c) => agreements.unsign(c.con, c.now, 
 routes.post("/agreements/(\\d+)/download", (c) => agreements.setDownload(c.con, c.now, c.arg(1), c.body));
 routes.post("/agreements/(\\d+)/new-link", (c) => agreements.newLink(c.con, c.now, c.arg(1)));
 routes.post("/agreements/(\\d+)/void", (c) => agreements.voidOne(c.con, c.now, c.arg(1), c.body));
+routes.post("/agreements/(\\d+)/edit", (c) => agreements.edit(c.con, c.now, c.arg(1), c.body));
+routes.post("/agreements/(\\d+)/delete", (c) => agreements.remove(c.con, c.now, c.arg(1)));
 routes.get(`/public/agreements/${agreements.TOKEN}`, (c) => agreements.publicView(c.con, c.match[1]), PUBLIC);
 routes.post(`/public/agreements/${agreements.TOKEN}/sign`, (c) => agreements.publicSign(c.con, c.now, c.match[1], c.body, c.client), PUBLIC);
 
 export const felsmart: Business = {
   key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "vehicles", "sources"],
-  lineFor, canSell, onSold, onVoid, stockForForms, linkExists, linkOptions,
+  lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions,
   counts: async () => ({}),
   dashboard, routes, typedLine, typedOptions,
 };

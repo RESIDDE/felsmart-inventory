@@ -1,6 +1,6 @@
 // One agreement (staff), either kind: its signing link, who has signed, signing in person, and the paper to print.
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Icon from "../../shared/components/Icon.jsx";
 import { useToast } from "../../shared/components/Toast.jsx";
 import { FormError, Spinner } from "../../shared/components/ui.jsx";
@@ -9,7 +9,9 @@ import { dateTime } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, useCan } from "../../app/business.jsx";
 import { auditEvent, setPrintSubject } from "../../shared/lib/audit.js";
-import { Loaded, PageHeader, Toggle, VoidForm } from "../../app/components/common.jsx";
+import { ActionButton, Loaded, PageHeader, Toggle, VoidForm } from "../../app/components/common.jsx";
+import { AgreementForm } from "./Agreements.jsx";
+import TransferForm from "./TransferForm.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import AgreementPaper from "./AgreementPaper.jsx";
 import { AS, kindOf } from "./agreementKinds.js";
@@ -65,6 +67,11 @@ function SigningPanel({ a, onDone }) {
   const ROLES = kind.roles;
   const total = Object.keys(ROLES).length;
   const done = Object.keys(ROLES).filter((r) => a.signatures[r]).length;
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  // ?edit=1 (from the list's Edit button) opens the form straight away
+  const [editing, setEditing] = useState(params.get("edit") === "1" && live && !done);
+  const closeEdit = () => { setEditing(false); if (params.get("edit")) setParams({}, { replace: true }); };
   const can = useCan();
   const canSend = can("agreements", "send");
   const canDelete = can("agreements", "delete");
@@ -160,6 +167,12 @@ function SigningPanel({ a, onDone }) {
                 {busy === "relink" ? <Spinner /> : <Icon name="refresh" size={16} />}{sure === "relink" ? "Click again: the old link stops working" : "New link"}
               </button>
               {canDelete ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVoiding(true)}><Icon name="ban" size={16} />Void</button> : null}
+              {!done && canDelete ? (
+                <ActionButton post={biz.api(`/agreements/${a.id}/delete`)} className="btn btn-ghost btn-sm" confirm="Delete for good?"
+                  success={`${a.agreement_no} deleted.`} onDone={() => navigate(biz.to(`/agreements${kind.key === "transfer" ? "?tab=transfer" : ""}`))}>
+                  <Icon name="trash" size={16} />Delete
+                </ActionButton>
+              ) : null}
             </div>
           </div>
         </>
@@ -176,6 +189,16 @@ function SigningPanel({ a, onDone }) {
             await onDone();
           }} />
         </Dialog>
+      ) : null}
+      {live && !done && can("agreements", "edit") ? (
+        <div className="row wrap" style={{ marginTop: 4 }}>
+          <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={16} />Edit agreement</button>
+          <span className="muted xsmall">Nobody has signed yet, so it can still be changed. Once someone signs, void it and make a new one.</span>
+        </div>
+      ) : null}
+      {editing && kind.key === "transfer" ? <TransferForm initial={a} onClose={closeEdit} onDone={() => { closeEdit(); onDone(); }} /> : null}
+      {editing && kind.key !== "transfer" ? (
+        <AgreementForm initial={a} pick={{ sale_id: a.sale_id, vehicle_id: a.vehicle_id }} onClose={closeEdit} onDone={() => { closeEdit(); onDone(); }} />
       ) : null}
       {voiding ? (
         <Dialog title={`Void ${a.agreement_no}`} onClose={() => setVoiding(false)}>

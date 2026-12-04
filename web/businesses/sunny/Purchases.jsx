@@ -7,7 +7,7 @@ import { date, digits, naira, nairaShort, plural, today } from "../../shared/lib
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
 import {
-  Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager, Section,
+  ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
@@ -20,6 +20,7 @@ export default function Purchases() {
   const [params, setParams] = useSearchParams();
   const [buying, setBuying] = useState(false); // true, or the product id to restock
   const [openId, setOpenId] = useState(null);
+  const [editing, setEditing] = useState(null); // the purchase being corrected
   const [supplier, setSupplier] = useState(null); // {} new, or the supplier being edited
 
   useEffect(() => {
@@ -42,7 +43,9 @@ export default function Purchases() {
         {(data) => <PurchaseBook data={data} onOpen={setOpenId} onSupplier={setSupplier} />}
       </Loaded>
       {buying && state.data ? <NewPurchase data={state.data} restock={buying} onClose={() => setBuying(false)} onDone={() => { setBuying(false); changed(); }} /> : null}
-      {open ? <PurchaseDialog purchase={open} methods={state.data.methods} onClose={() => setOpenId(null)} onChanged={changed} /> : null}
+      {editing && state.data ? <NewPurchase data={state.data} initial={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); changed(); }} /> : null}
+      {open && !editing ? <PurchaseDialog purchase={open} methods={state.data.methods} onClose={() => setOpenId(null)} onChanged={changed}
+        onEdit={() => setEditing(open)} /> : null}
       {supplier ? <SupplierForm supplier={supplier.id ? supplier : null} onClose={() => setSupplier(null)} onDone={() => { setSupplier(null); changed(); }} /> : null}
     </>
   );
@@ -121,12 +124,16 @@ function PurchaseBook({ data, onOpen, onSupplier }) {
 let key = 0;
 const blankLine = () => ({ key: ++key, product_id: "", qty: "1", unit_cost: "" });
 
-function NewPurchase({ data, restock, onClose, onDone }) {
+function NewPurchase({ data, restock, initial, onClose, onDone }) {
   const biz = useBiz();
   const products = Object.fromEntries(data.products.map((p) => [String(p.id), p]));
-  const [f, setF] = useState({ supplier_id: data.suppliers[0] ? String(data.suppliers[0].id) : "", supplier_name: "", bought_on: today(),
-    reference: "", due_on: "", paid: "", method: data.methods[0] });
+  const [f, setF] = useState(initial
+    ? { supplier_id: String(initial.supplier_id), supplier_name: "", bought_on: initial.bought_on, reference: initial.reference || "",
+      due_on: initial.due_on || "", notes: initial.notes || "", paid: "", method: data.methods[0] }
+    : { supplier_id: data.suppliers[0] ? String(data.suppliers[0].id) : "", supplier_name: "", bought_on: today(),
+      reference: "", due_on: "", paid: "", method: data.methods[0] });
   const [lines, setLines] = useState(() => {
+    if (initial) return initial.items.map((x) => ({ ...blankLine(), product_id: String(x.product_id), qty: String(x.qty), unit_cost: String(x.unit_cost) }));
     const p = restock === true ? null : products[String(restock)];
     return [p ? { ...blankLine(), product_id: String(p.id), unit_cost: String(p.cost) } : blankLine()];
   });
@@ -137,13 +144,18 @@ function NewPurchase({ data, restock, onClose, onDone }) {
 
   function submit(e) {
     e.preventDefault();
-    save(biz.api("/purchases"), { ...f, supplier_id: f.supplier_id === "new" ? "" : f.supplier_id,
-      items: filled.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_cost: l.unit_cost })) },
-    (r) => `${r.purchase_no} recorded. Stock updated.`);
+    const body = { ...f, supplier_id: f.supplier_id === "new" ? "" : f.supplier_id,
+      items: filled.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_cost: l.unit_cost })) };
+    if (initial) {
+      delete body.paid; delete body.method;
+      save(biz.api(`/purchases/${initial.id}/edit`), body, (r) => `${r.purchase_no} saved. Stock updated.`);
+    } else {
+      save(biz.api("/purchases"), body, (r) => `${r.purchase_no} recorded. Stock updated.`);
+    }
   }
 
   return (
-    <Dialog title="Record purchase" onClose={onClose} width={860} closeOnOutside={false}>
+    <Dialog title={initial ? `Edit ${initial.purchase_no}` : "Record purchase"} onClose={onClose} width={860} closeOnOutside={false}>
       <form className="form" onSubmit={submit}>
         <div className="form-grid">
           <label className="field"><span className="field-label">Supplier</span>
@@ -192,18 +204,25 @@ function NewPurchase({ data, restock, onClose, onDone }) {
           <span className="small ink-2">Total <b className="num accent">{naira(total)}</b></span>
         </div>
 
-        <div className="form-grid">
+        {initial ? (
+          <>
+            <p className="small muted">{initial.paid ? `${naira(initial.paid)} has been paid on this purchase, so the total can't go below that. ` : ""}
+              The stock counts change by the difference. Quantities already sold can't be taken back off.</p>
+            <label className="field"><span className="field-label">Balance due by <span className="field-hint">(if not paid in full)</span></span>
+              <input className="input sm" type="date" value={f.due_on} min={f.bought_on} onChange={(e) => setF({ ...f, due_on: e.target.value })} /></label>
+          </>
+        ) : <div className="form-grid">
           <div className="field"><label className="field-label" htmlFor="pur-paid">Paid to the supplier today</label>
             <MoneyInput id="pur-paid" className="sm" value={f.paid} onChange={(paid) => setF({ ...f, paid })} placeholder="0" />
             <button type="button" className="choice sm" style={{ alignSelf: "flex-start" }} onClick={() => setF({ ...f, paid: String(total) })} disabled={!total}>Paid in full</button></div>
           <label className="field"><span className="field-label">Balance due by <span className="field-hint">(if not paid in full)</span></span>
             <input className="input sm" type="date" value={f.due_on} min={f.bought_on} onChange={(e) => setF({ ...f, due_on: e.target.value })} /></label>
-        </div>
-        {Number(f.paid) ? <Choices value={f.method} onChange={(method) => setF({ ...f, method })} label="Paid by" options={data.methods.map((m) => [m, m])} /> : null}
+        </div>}
+        {!initial && Number(f.paid) ? <Choices value={f.method} onChange={(method) => setF({ ...f, method })} label="Paid by" options={data.methods.map((m) => [m, m])} /> : null}
         <FormError>{error}</FormError>
         <div className="row wrap">
-          <button className="btn btn-primary" type="submit" disabled={busy || !filled.length || Number(f.paid) > total}>
-            {busy ? <Spinner /> : <Icon name="truck" size={18} />}Record purchase · add to stock
+          <button className="btn btn-primary" type="submit" disabled={busy || !filled.length || Number(f.paid) > total || (initial && total < initial.paid)}>
+            {busy ? <Spinner /> : <Icon name={initial ? "check" : "truck"} size={18} />}{initial ? `Save changes to ${initial.purchase_no}` : "Record purchase · add to stock"}
           </button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
         </div>
@@ -212,7 +231,7 @@ function NewPurchase({ data, restock, onClose, onDone }) {
   );
 }
 
-function PurchaseDialog({ purchase: p, methods, onClose, onChanged }) {
+function PurchaseDialog({ purchase: p, methods, onClose, onChanged, onEdit }) {
   const biz = useBiz();
   const [mode, setMode] = useState(null);
   const [pay, setPay] = useState({ amount: String(p.owed), method: methods[0], paid_on: today(), reference: "" });
@@ -245,6 +264,7 @@ function PurchaseDialog({ purchase: p, methods, onClose, onChanged }) {
       {p.status === "void" ? <div className="void-note"><Icon name="ban" size={18} /><span>Voided: {p.void_reason}</span></div> : (
         <div className="row wrap">
           {p.owed ? <Can page="purchases" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("pay")} disabled={mode === "pay"}><Icon name="banknote" size={16} />Pay supplier</button></Can> : null}
+          <Can page="purchases" action="edit"><button type="button" className="btn btn-sm" onClick={onEdit} disabled={!!mode}><Icon name="edit" size={16} />Edit purchase</button></Can>
           <Can page="purchases" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}><Icon name="ban" size={16} />Void purchase</button></Can>
         </div>
       )}
@@ -294,6 +314,12 @@ function SupplierForm({ supplier, onClose, onDone }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Save supplier</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {supplier && !supplier.purchases ? (
+            <Can page="purchases" action="delete">
+              <ActionButton post={biz.api(`/suppliers/${supplier.id}/delete`)} confirm="Delete for good?" success="Supplier deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDone}><Icon name="trash" size={16} />Delete supplier</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>

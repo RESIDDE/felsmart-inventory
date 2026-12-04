@@ -231,6 +231,24 @@ function NewSale({ itemIds, customerId, onClose, onDone }) {
   );
 }
 
+/** Correct a sale: same invoice number, the invoice in the archive shows the change. */
+function EditSale({ sale, onClose, onDone }) {
+  const biz = useBiz();
+  const options = usePolling(biz.api("/form-options"), 600000);
+  const { busy, error, save } = useSave();
+  async function submit(body) {
+    const r = await save(biz.api(`/sales/${sale.id}/edit`), body, `${sale.invoice_no} updated. The invoice shows the change.`);
+    if (r) onDone();
+  }
+  return (
+    <Dialog title={`Edit sale ${sale.invoice_no}`} onClose={onClose} width={960} closeOnOutside={false}>
+      <Loaded state={options} blocks={[140, 200, 120]}>
+        {(o) => <DocumentForm mode="sale" options={o} initial={sale} busy={busy} error={error} onSubmit={submit} />}
+      </Loaded>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- one sale: its invoice, plan, payments and receipts
 
 export function SaleLines({ items }) {
@@ -257,7 +275,9 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
   const biz = useBiz();
   const [mode, setMode] = useState(null); // "pay" | "void" | { voidPayment: id }
   const [issued, setIssued] = useState(null);
+  const [editing, setEditing] = useState(false);
   const active = s.status === "active";
+  const editable = active && s.kind !== "rent" && !s.plan.length;
   const due = s.due_on && s.balance > 0 && !s.plan.length ? daysFromToday(s.due_on) : null;
 
   return (
@@ -343,6 +363,11 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
             <Icon name="banknote" size={16} />Record payment
           </button></Can>
         ) : null}
+        {editable ? (
+          <Can page="sales" action="edit"><button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+            <Icon name="edit" size={16} />Edit sale
+          </button></Can>
+        ) : null}
         <Link className="btn btn-sm" to={biz.to(`/documents/${s.document_id}`)}><Icon name="printer" size={16} />Invoice</Link>
         {/* Felsmart: a vehicle sale agreement for the buyer and witnesses to sign */}
         {biz.agreements && active && s.items.some((x) => x.item_id) ? (
@@ -359,6 +384,7 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
         <IssuedNotice title={`Receipt ${issued.receipt_no} issued`} docs={[{ id: issued.document_id, icon: "receipt",
           label: `Receipt ${issued.receipt_no}`, note: `${naira(issued.amount)} by ${issued.method.toLowerCase()}` }]} />
       ) : null}
+      {editing ? <EditSale sale={s} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onChanged(); }} /> : null}
       {mode === "pay" ? (
         <PaymentForm sale={s} methods={methods} onCancel={() => setMode(null)}
           onDone={(r) => { setIssued(r.payment); setMode(null); onChanged(); }} />

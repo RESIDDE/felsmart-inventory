@@ -177,12 +177,31 @@ function NewProforma({ itemIds, customerId, onClose, onDone }) {
   );
 }
 
+/** Correct an open proforma: same number, the copy in the archive shows the change. */
+function EditProforma({ proforma, onClose, onDone }) {
+  const biz = useBiz();
+  const options = usePolling(biz.api("/form-options"), 600000);
+  const { busy, error, save } = useSave();
+  async function submit(body) {
+    const r = await save(biz.api(`/proformas/${proforma.id}/edit`), body, `${proforma.proforma_no} updated.`);
+    if (r) onDone();
+  }
+  return (
+    <Dialog title={`Edit proforma ${proforma.proforma_no}`} onClose={onClose} width={960} closeOnOutside={false}>
+      <Loaded state={options} blocks={[140, 200, 120]}>
+        {(o) => <DocumentForm mode="proforma" options={o} initial={proforma} busy={busy} error={error} onSubmit={submit} />}
+      </Loaded>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- one proforma
 
 function ProformaDialog({ proforma: p, onClose, onChanged }) {
   const biz = useBiz();
   const [mode, setMode] = useState(null); // "convert" | "void"
   const [sold, setSold] = useState(null);
+  const [editing, setEditing] = useState(false);
   const left = daysFromToday(p.valid_until);
   const canConvert = (p.state === "open" || p.state === "expired") && !sold;
 
@@ -228,6 +247,11 @@ function ProformaDialog({ proforma: p, onClose, onChanged }) {
       ) : null}
 
       <div className="row wrap">
+        {p.status === "open" && !sold ? (
+          <Can page="proformas" action="edit"><button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+            <Icon name="edit" size={16} />Edit
+          </button></Can>
+        ) : null}
         <Link className="btn btn-sm" to={biz.to(`/documents/${p.document_id}`)}><Icon name="printer" size={16} />View and print</Link>
         {canConvert ? (
           <Can page="proformas" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("convert")} disabled={mode === "convert"}>
@@ -247,6 +271,7 @@ function ProformaDialog({ proforma: p, onClose, onChanged }) {
           sold.receipt && { id: sold.receipt.document_id, icon: "receipt", label: `Receipt ${sold.receipt.receipt_no}`, note: `${naira(sold.receipt.amount)} received` },
         ]} />
       ) : null}
+      {editing ? <EditProforma proforma={p} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onChanged(); }} /> : null}
       {mode === "convert" ? (
         <ConvertForm proforma={p} onCancel={() => setMode(null)} onDone={(r) => { setSold(r); setMode(null); onChanged(); }} />
       ) : null}

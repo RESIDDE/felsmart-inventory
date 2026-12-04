@@ -4,7 +4,7 @@
 import { AppError, Db, nextNumber } from "./db.ts";
 import type { Business, Line } from "./biz.ts";
 import {
-  bankAccounts, banksFor, docIdFor, DOC_KINDS, documentSettings, issueDocument, log, PAYMENT_METHODS, voidDocument,
+  bankAccounts, banksFor, docIdFor, DOC_KINDS, documentSettings, issueDocument, log, PAYMENT_METHODS, updateDocument, voidDocument,
 } from "./core.ts";
 import * as customers from "./customers.ts";
 import {
@@ -216,6 +216,53 @@ export async function createSale(con: Db, now: Now, biz: Business, body: any, pr
   return { ok: true, sale: await saleView(con, now, await saleRow(con, saleId)), receipt };
 }
 
+/**
+ * Correct a sale after it was recorded: customer, lines, prices, discount, VAT, dates, notes. It keeps its invoice
+ * number; the invoice in the archive shows the corrected sale. Receipts already issued stay as they were. A sale on an
+ * instalment plan, a rent bill, or one whose payments are more than the new total can't be edited (void it instead).
+ */
+export async function editSale(con: Db, now: Now, biz: Business, saleId: number, body: any) {
+  const s = await saleRow(con, saleId);
+  if (s.status === "void") throw new AppError("This sale has been voided, so it can't be changed.");
+  if (s.kind !== "sale") throw new AppError("A rent bill can't be edited. Void it and bill the period again.");
+  if ((await planRows(con, saleId)).length) {
+    throw new AppError("This sale is on an instalment plan, so it can't be edited. Void it and record it again.");
+  }
+  const oldItems = await itemsOf(con, "sale_items", "sale_id", saleId);
+  await biz.onRelease(con, now, s, oldItems);
+  const [c, customerId] = await customers.forDocument(con, now, body);
+  const items = await buildItems(con, biz, body, true, saleId);
+  const vatRate = s.vat_rate > 0 ? s.vat_rate : (await documentSettings(con)).vat_rate;
+  const t = totals(items, discountOf(body), vatOn(body), vatRate);
+  const paid = await paidTotal(con, saleId);
+  if (t.total < paid) {
+    throw new AppError(`${naira(paid)} has already been paid on this sale, more than the new total of ${naira(t.total)}. ` +
+      "Void a receipt first, or check the prices.");
+  }
+  const soldOn = dayField(body, "sold_on", "sale date", now)!;
+  const dueOn = dayField(body, "due_on", "payment due date", now, false);
+  if (dueOn && dueOn < soldOn) throw new AppError("The payment due date is before the sale date.");
+  const notes = text(body, "notes", 600);
+  await con.run("UPDATE sales SET customer_id = ?, sold_on = ?, due_on = ?, customer_name = ?, customer_phone = ?, customer_email = ?, " +
+    "customer_address = ?, subtotal = ?, discount = ?, vat_rate = ?, vat = ?, total = ?, notes = ? WHERE id = ?",
+    customerId, soldOn, dueOn, ...customerCols(c), t.subtotal, t.discount, t.vat_rate, t.vat, t.total, notes, saleId);
+  await con.run("DELETE FROM sale_items WHERE sale_id = ?", saleId);
+  await insertItems(con, "sale_items", "sale_id", saleId, items);
+  await biz.onSold(con, now, saleId, items, c.name, s.invoice_no);
+  const fresh = await saleRow(con, saleId);
+  const bankInfo = get(body, "bank_accounts") === undefined ? {} : await banks(con, "invoice", body);
+  await updateDocument(con, now, "invoice", "sale", saleId, soldOn, c.name, summaryOf(items), t.total,
+    { ...(await invoiceData(con, fresh)), ...bankInfo });
+  const changes: string[] = [];
+  if (s.total !== t.total) changes.push(`total ${naira(s.total)} → ${naira(t.total)}`);
+  if (s.customer_name !== c.name) changes.push(`customer ${s.customer_name} → ${c.name}`);
+  if (summaryOf(oldItems) !== summaryOf(items)) changes.push(`items ${summaryOf(oldItems)} → ${summaryOf(items)}`);
+  if (s.sold_on !== soldOn) changes.push(`date ${s.sold_on} → ${soldOn}`);
+  if ((s.due_on || "") !== (dueOn || "")) changes.push(`due ${s.due_on || "none"} → ${dueOn || "none"}`);
+  await log(con, now, "sale.edited", `Edited ${s.invoice_no}${changes.length ? ": " + changes.join("; ") : " (details)"}`, "sale", saleId);
+  return { ok: true, sale: await saleView(con, now, fresh) };
+}
+
 export async function recordPayment(con: Db, now: Now, saleId: number, body: any) {
   const s = await saleRow(con, saleId);
   if (s.status === "void") throw new AppError("This sale has been voided.");
@@ -405,6 +452,36 @@ export async function createProforma(con: Db, now: Now, biz: Business, body: any
   await insertItems(con, "proforma_items", "proforma_id", id, items);
   const data = { customer: c, items, valid_until: validUntil, notes, ...t, ...bankInfo };
   await issueDocument(con, now, "proforma", number, issuedOn, c.name, summaryOf(items), t.total, "proforma", id, data);
+  return { ok: true, proforma: await proformaView(con, now, biz, await proformaRow(con, id)) };
+}
+
+/** Correct an open proforma: same number, the proforma in the archive shows the change. */
+export async function editProforma(con: Db, now: Now, biz: Business, id: number, body: any) {
+  const p = await proformaRow(con, id);
+  if (p.status !== "open") throw new AppError(p.status === "converted" ? "This proforma is already a sale: edit the sale instead."
+    : "This proforma has been voided, so it can't be changed.");
+  const oldItems = await itemsOf(con, "proforma_items", "proforma_id", id);
+  const [c, customerId] = await customers.forDocument(con, now, body);
+  const items = await buildItems(con, biz, body, false);
+  const docs = await documentSettings(con);
+  const t = totals(items, discountOf(body), vatOn(body), p.vat_rate > 0 ? p.vat_rate : docs.vat_rate);
+  const issuedOn = dayField(body, "issued_on", "issue date", now)!;
+  const validUntil = dayField(body, "valid_until", "validity date", now, false) || addDays(issuedOn, docs.proforma_valid_days);
+  if (validUntil < issuedOn) throw new AppError("The validity date is before the issue date.");
+  const notes = text(body, "notes", 600);
+  await con.run("UPDATE proformas SET issued_on = ?, valid_until = ?, customer_id = ?, customer_name = ?, customer_phone = ?, " +
+    "customer_email = ?, customer_address = ?, subtotal = ?, discount = ?, vat_rate = ?, vat = ?, total = ?, notes = ? WHERE id = ?",
+    issuedOn, validUntil, customerId, ...customerCols(c), t.subtotal, t.discount, t.vat_rate, t.vat, t.total, notes, id);
+  await con.run("DELETE FROM proforma_items WHERE proforma_id = ?", id);
+  await insertItems(con, "proforma_items", "proforma_id", id, items);
+  const bankInfo = get(body, "bank_accounts") === undefined ? {} : await banks(con, "proforma", body);
+  await updateDocument(con, now, "proforma", "proforma", id, issuedOn, c.name, summaryOf(items), t.total,
+    { customer: c, items, valid_until: validUntil, notes, ...t, ...bankInfo });
+  const changes: string[] = [];
+  if (p.total !== t.total) changes.push(`total ${naira(p.total)} → ${naira(t.total)}`);
+  if (p.customer_name !== c.name) changes.push(`customer ${p.customer_name} → ${c.name}`);
+  if (summaryOf(oldItems) !== summaryOf(items)) changes.push(`items ${summaryOf(oldItems)} → ${summaryOf(items)}`);
+  await log(con, now, "proforma.edited", `Edited proforma ${p.proforma_no}${changes.length ? ": " + changes.join("; ") : " (details)"}`, "proforma", id);
   return { ok: true, proforma: await proformaView(con, now, biz, await proformaRow(con, id)) };
 }
 

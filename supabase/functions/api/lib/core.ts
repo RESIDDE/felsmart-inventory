@@ -277,6 +277,21 @@ export async function issueDocument(con: Db, now: Now, kind: string, number: str
   return docId;
 }
 
+/**
+ * An edited sale or proforma: its document keeps its number and the letterhead it was issued with, and shows the
+ * changed lines, totals and dates. `data` replaces the parts it names.
+ */
+export async function updateDocument(con: Db, now: Now, kind: string, refType: string, refId: number, issuedOn: string,
+  party: string, summary: string, amount: number, data: Record<string, any>) {
+  const row = await con.one("SELECT id, data FROM documents WHERE kind = ? AND ref_type = ? AND ref_id = ? ORDER BY id DESC LIMIT 1",
+    kind, refType, refId);
+  if (!row) return null;
+  const out = { ...JSON.parse(row.data), ...data, issued_on: issuedOn, edited_by: con.actor, edited_at: ts(now) };
+  await con.run("UPDATE documents SET issued_on = ?, party = ?, summary = ?, amount = ?, data = ? WHERE id = ?",
+    issuedOn, party, summary, amount, JSON.stringify(out), row.id);
+  return row.id as number;
+}
+
 export async function voidDocument(con: Db, kind: string, refType: string, refId: number, reason: string) {
   await con.run("UPDATE documents SET status = 'void', void_reason = ? WHERE kind = ? AND ref_type = ? AND ref_id = ?",
     reason, kind, refType, refId);

@@ -73,6 +73,14 @@ async function onVoid(con: Db, now: Now, sale: R, items: Line[]) {
   }
 }
 
+async function onRelease(con: Db, now: Now, sale: R, items: Line[]) {
+  for (const x of items) {
+    if (x.item_id && (await con.one("SELECT 1 FROM products WHERE id = ?", x.item_id))) {
+      await move(con, now, x.item_id, "return", Math.trunc(x.qty), "sale", sale.id, `${sale.invoice_no} edited`);
+    }
+  }
+}
+
 async function stockForForms(con: Db) {
   return (await con.rows("SELECT * FROM products WHERE active = 1 ORDER BY category, name")).map((p) => ({
     id: p.id, title: p.name, label: `${p.name} · ${p.sku}`, price: p.price, available: p.qty, unit: null, decimals: 0,
@@ -221,8 +229,8 @@ async function supplierId(con: Db, now: Now, body: any): Promise<number> {
   return id;
 }
 
-async function createPurchase(con: Db, now: Now, body: any) {
-  const sid = await supplierId(con, now, body);
+/** The products bought, from the purchase form: [{ product, qty, unit_cost, amount }]. */
+async function purchaseItems(con: Db, body: any) {
   const lines = get(body, "items");
   if (!Array.isArray(lines) || !lines.length) throw new AppError("Add at least one product.");
   const items: R[] = [];
@@ -238,6 +246,12 @@ async function createPurchase(con: Db, now: Now, body: any) {
     const cost = money(get(line, "unit_cost"), `Unit cost of ${p.name}`);
     items.push({ product: p, qty, unit_cost: cost, amount: qty * cost });
   }
+  return items;
+}
+
+async function createPurchase(con: Db, now: Now, body: any) {
+  const sid = await supplierId(con, now, body);
+  const items = await purchaseItems(con, body);
   const total = sum(items.map((x) => x.amount));
   const boughtOn = dayField(body, "bought_on", "purchase date", now)!;
   const dueOn = dayField(body, "due_on", "payment due date", now, false);
@@ -295,6 +309,66 @@ async function voidPurchase(con: Db, now: Now, id: number, body: any) {
   for (const x of items) await move(con, now, x.product_id, "purchase_void", -x.qty, "purchase", id, `${p.purchase_no} voided`);
   await con.run("UPDATE purchases SET status = 'void', void_reason = ? WHERE id = ?", reason, id);
   await log(con, now, "purchase.voided", `Voided ${p.purchase_no}: ${reason}`, "purchase", id);
+  return { ok: true };
+}
+
+/**
+ * Correct a purchase (same number): supplier, date, reference, notes, and the products, quantities and costs. Stock moves
+ * by the difference. Refused when stock it brought in has already been sold, or it's now less than what's been paid.
+ */
+async function editPurchase(con: Db, now: Now, id: number, body: any) {
+  const p = await con.one("SELECT * FROM purchases WHERE id = ?", id);
+  if (!p) throw new AppError("That purchase isn't on record.", 404);
+  if (p.status === "void") throw new AppError("This purchase has been voided, so it can't be changed.");
+  const old = await con.rows("SELECT i.*, pr.name FROM purchase_items i JOIN products pr ON pr.id = i.product_id WHERE i.purchase_id = ?", id);
+  // take the old quantities out, then put the new ones in; stock can't go below zero in between
+  for (const x of old) await move(con, now, x.product_id, "purchase_void", -x.qty, "purchase", id, `${p.purchase_no} edited`);
+  const sid = await supplierId(con, now, body);
+  const items = await purchaseItems(con, body);
+  const total = sum(items.map((x) => x.amount));
+  if (total < p.paid) throw new AppError(`${naira(p.paid)} has already been paid on this purchase, more than the new total of ${naira(total)}.`);
+  const boughtOn = dayField(body, "bought_on", "purchase date", now)!;
+  const dueOn = dayField(body, "due_on", "payment due date", now, false);
+  await con.run("DELETE FROM purchase_items WHERE purchase_id = ?", id);
+  for (const x of items) {
+    await con.run("INSERT INTO purchase_items (purchase_id, product_id, qty, unit_cost, amount) VALUES (?,?,?,?,?)",
+      id, x.product.id, x.qty, x.unit_cost, x.amount);
+    await con.run("UPDATE products SET cost = ? WHERE id = ?", x.unit_cost, x.product.id);
+    await move(con, now, x.product.id, "purchase", x.qty, "purchase", id, `${p.purchase_no} edited`, boughtOn);
+  }
+  const short = await con.rows("SELECT name FROM products WHERE qty < 0");
+  if (short.length) {
+    throw new AppError(`Some of this stock has already been sold (${short.map((x) => x.name).join(", ")}), so those quantities ` +
+      "can't be lowered. Correct the stock count on the Products page instead.");
+  }
+  await con.run("UPDATE purchases SET supplier_id = ?, bought_on = ?, reference = ?, total = ?, due_on = ?, notes = ? WHERE id = ?",
+    sid, boughtOn, text(body, "reference", 60), total, dueOn, text(body, "notes", 400), id);
+  await log(con, now, "purchase.edited", `Edited ${p.purchase_no}` + (p.total !== total ? `: total ${naira(p.total)} → ${naira(total)}` : ""),
+    "purchase", id);
+  return { ok: true, id, purchase_no: p.purchase_no };
+}
+
+/** Delete a supplier with no purchases (added by mistake). */
+async function removeSupplier(con: Db, now: Now, id: number) {
+  const s = await con.one("SELECT name FROM suppliers WHERE id = ?", id);
+  if (!s) throw new AppError("That supplier isn't on record.", 404);
+  if (await con.one("SELECT 1 FROM purchases WHERE supplier_id = ?", id)) {
+    throw new AppError(`${s.name} has purchases on record, so they can't be deleted.`);
+  }
+  await con.run("DELETE FROM suppliers WHERE id = ?", id);
+  await log(con, now, "supplier.deleted", `Deleted supplier ${s.name}`, "supplier", id);
+  return { ok: true };
+}
+
+/** Delete a product that was never sold, quoted or bought (added by mistake). Otherwise: stop selling it. */
+async function removeProduct(con: Db, now: Now, id: number) {
+  const p = await product(con, id);
+  const used = await con.one("SELECT 1 FROM sale_items WHERE item_id = ? UNION ALL SELECT 1 FROM proforma_items WHERE item_id = ? " +
+    "UNION ALL SELECT 1 FROM purchase_items WHERE product_id = ? LIMIT 1", id, id, id);
+  if (used) throw new AppError(`${p.name} has been sold, quoted or bought, so it stays on record. Use "Stop selling" instead.`);
+  await con.run("DELETE FROM stock_moves WHERE product_id = ?", id);
+  await con.run("DELETE FROM products WHERE id = ?", id);
+  await log(con, now, "product.deleted", `Deleted product ${p.name} (${p.sku})`, "product", id);
   return { ok: true };
 }
 
@@ -429,13 +503,16 @@ routes.get("/purchases", (c) => purchaseList(c.con, c.now));
 routes.post("/purchases", (c) => createPurchase(c.con, c.now, c.body));
 routes.post("/purchases/(\\d+)/pay", (c) => paySupplier(c.con, c.now, c.arg(1), c.body));
 routes.post("/purchases/(\\d+)/void", (c) => voidPurchase(c.con, c.now, c.arg(1), c.body));
+routes.post("/purchases/(\\d+)/edit", (c) => editPurchase(c.con, c.now, c.arg(1), c.body));
+routes.post("/suppliers/(\\d+)/delete", (c) => removeSupplier(c.con, c.now, c.arg(1)));
+routes.post("/products/(\\d+)/delete", (c) => removeProduct(c.con, c.now, c.arg(1)));
 routes.post("/suppliers", (c) => saveSupplier(c.con, c.now, null, c.body));
 routes.post("/suppliers/(\\d+)", (c) => saveSupplier(c.con, c.now, c.arg(1), c.body));
 
 export const sunny: Business = {
   key: "sunny", ITEM, REQUIRES_ITEM: false, PLANS: false, LINK: null,
   TABLES: ["stock_moves", "supplier_payments", "purchase_items", "purchases", "suppliers", "products"],
-  lineFor, canSell, onSold, onVoid, stockForForms,
+  lineFor, canSell, onSold, onVoid, onRelease, stockForForms,
   linkExists: async () => false, linkOptions: async () => [],
   counts, dashboard, routes,
 };

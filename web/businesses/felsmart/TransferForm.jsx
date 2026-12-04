@@ -17,11 +17,32 @@ const today = () => new Date().toISOString().slice(0, 10);
 const blankParty = { name: "", phone: "", address: "", id_type: "", id_number: "" };
 const METHODS = ["Bank transfer", "Cash", "POS", "Cheque"];
 
-export default function TransferForm({ onClose, onDone }) {
+const str = (x) => (x === null || x === undefined ? "" : String(x));
+const partyOf = (p) => ({ ...blankParty, ...Object.fromEntries(Object.entries(p || {}).map(([k, v]) => [k, str(v)])) });
+
+/** The form's values for an agreement being edited (before anyone has signed it). */
+function fromAgreement(a) {
+  const m = a.data.money || {};
+  const v = a.data.vehicle || {};
+  return {
+    owner: partyOf(a.data.owner), buyer: partyOf(a.data.buyer), source: a.vehicle_id ? "stock" : "typed", vehicle_id: str(a.vehicle_id),
+    vehicle: { make: str(v.make), model: str(v.model), year: str(v.year), color: str(v.color), vin: str(v.vin), plate: str(v.plate),
+      engine_no: str(v.engine_no), mileage: str(v.mileage), condition: str(v.condition), transmission: str(v.transmission), fuel: str(v.fuel) },
+    agreed_on: a.agreed_on, transfer_on: a.data.transfer_on || a.agreed_on, price: str(m.price),
+    fee: { type: m.fee?.type || "none", rate: str(m.fee?.rate), amount: str(m.fee?.amount), paid_by: m.fee?.paid_by || "owner" },
+    paid: m.paid_to_date ? str(m.paid_to_date) : "", payment_method: m.payment_method || "Bank transfer",
+    schedule: (m.schedule || []).map((r) => ({ due_on: r.due_on, amount: str(r.amount), label: r.label || "" })),
+    payout_on: m.payout_on || "", payment_note: m.payment_note || "",
+    papers: a.data.papers || [], delivery: a.data.delivery || "", extra_terms: (a.data.extra_terms || []).join("\n"),
+  };
+}
+
+/** initial: an agreement to edit (same number and link), before anyone has signed it. */
+export default function TransferForm({ onClose, onDone, initial = null }) {
   const biz = useBiz();
   const [draft, setDraft] = useState(null);
   const [loadError, setLoadError] = useState("");
-  const [f, setF] = useState({
+  const [f, setF] = useState(initial ? () => fromAgreement(initial) : {
     owner: blankParty, buyer: blankParty, source: "typed", vehicle_id: "",
     vehicle: { make: "", model: "", year: "", color: "", vin: "", plate: "", engine_no: "", mileage: "", condition: "", transmission: "", fuel: "" },
     agreed_on: today(), transfer_on: today(), price: "",
@@ -31,9 +52,15 @@ export default function TransferForm({ onClose, onDone }) {
   });
   const { busy, error, save } = useSave();
   useEffect(() => {
-    api.get(biz.api("/transfer-draft")).then((d) => { setDraft(d); if (d.vehicles.length) setF((x) => ({ ...x, source: "stock" })); })
-      .catch((e) => setLoadError(e.message));
-  }, [biz]);
+    api.get(biz.api("/transfer-draft")).then((d) => {
+      // editing: this agreement's own vehicle is "taken" by it, so add it back to the list
+      if (initial?.vehicle_id && !d.vehicles.some((v) => v.id === initial.vehicle_id)) {
+        d = { ...d, vehicles: [{ id: initial.vehicle_id, title: initial.vehicle, stock_no: initial.data.vehicle?.stock_no || "", price: initial.price, papers: [] }, ...d.vehicles] };
+      }
+      setDraft(d);
+      if (!initial && d.vehicles.length) setF((x) => ({ ...x, source: "stock" }));
+    }).catch((e) => setLoadError(e.message));
+  }, [biz, initial]);
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const setIn = (group, k) => (e) => setF({ ...f, [group]: { ...f[group], [k]: e.target.value } });
@@ -57,12 +84,13 @@ export default function TransferForm({ onClose, onDone }) {
       papers: f.papers, delivery: f.delivery, extra_terms: f.extra_terms,
       ...(f.source === "stock" ? { vehicle_id: f.vehicle_id } : { vehicle: f.vehicle }),
     };
-    const r = await save(biz.api("/transfers"), body, (x) => `Agreement ${x.agreement_no} made.`);
+    const r = initial ? await save(biz.api(`/agreements/${initial.id}/edit`), body, `${initial.agreement_no} updated.`)
+      : await save(biz.api("/transfers"), body, (x) => `Agreement ${x.agreement_no} made.`);
     if (r) onDone(r.id);
   }
 
   return (
-    <Dialog title="New transfer of ownership agreement" onClose={onClose} width={720} closeOnOutside={false}>
+    <Dialog title={initial ? `Edit ${initial.agreement_no}` : "New transfer of ownership agreement"} onClose={onClose} width={720} closeOnOutside={false}>
       {loadError ? <FormError>{loadError}</FormError> : !draft ? <div className="center-pad"><Spinner /></div> : (
         <form className="form" onSubmit={submit}>
           <p className="muted small">Felsmart arranges the sale as agent: the owner transfers the vehicle to the buyer. Both sign it, with Felsmart and two witnesses.</p>
@@ -187,7 +215,7 @@ export default function TransferForm({ onClose, onDone }) {
             Once made, the agreement doesn't change: to correct it, void it and make a new one.</p>
           <FormError>{error}</FormError>
           <div className="row wrap">
-            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Make agreement</button>
+            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{initial ? "Save changes" : "Make agreement"}</button>
             <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
           </div>
         </form>

@@ -6,7 +6,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, naira, nairaShort, units } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import { Choices, Loaded, MoneyInput, PageHeader, Tile, rowProps, useSave, Pager, usePager, Section } from "../../app/components/common.jsx";
+import { ActionButton, Choices, Loaded, MoneyInput, PageHeader, Tile, rowProps, useSave, Pager, usePager, Section } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
 
@@ -168,6 +168,12 @@ function ProduceForm({ item, units: unitList, onClose, onDone }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Save</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {item ? (
+            <Can page="produce" action="delete">
+              <ActionButton post={biz.api(`/produce/${item?.id}/delete`)} confirm="Delete for good?" success="Produce deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDone}><Icon name="trash" size={16} />Delete</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>

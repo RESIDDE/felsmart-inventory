@@ -16,18 +16,18 @@ const DOCS: Action[] = ["view", "add", "edit", "delete", "print", "send"];
 export const PAGES: Record<string, Record<string, Action[]>> = {
   felsmart: {
     dashboard: ["view"], vehicles: ALL, sources: ALL, customers: ALL, sales: DOCS, agreements: DOCS,
-    proformas: ["view", "add", "delete", "print"], expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
+    proformas: ["view", "add", "edit", "delete", "print"], expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
   sunny: {
-    dashboard: ["view"], products: ALL, sales: DOCS, proformas: ["view", "add", "delete", "print"], purchases: ALL,
+    dashboard: ["view"], products: ALL, sales: DOCS, proformas: ["view", "add", "edit", "delete", "print"], purchases: ALL,
     expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
   agro: {
-    dashboard: ["view"], farm: ALL, produce: ALL, sales: DOCS, proformas: ["view", "add", "delete", "print"], expenses: ALL,
+    dashboard: ["view"], farm: ALL, produce: ALL, sales: DOCS, proformas: ["view", "add", "edit", "delete", "print"], expenses: ALL,
     archive: ["view", "print"], settings: ["view", "edit"],
   },
   properties: {
-    dashboard: ["view"], properties: ALL, sales: DOCS, rentals: ALL, proformas: ["view", "add", "delete", "print"],
+    dashboard: ["view"], properties: ALL, sales: DOCS, rentals: ALL, proformas: ["view", "add", "edit", "delete", "print"],
     expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
 };

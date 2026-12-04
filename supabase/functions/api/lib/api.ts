@@ -174,6 +174,7 @@ SHARED.get("/form-options", (c) => sales.formOptions(c.con, c.biz));
 SHARED.get("/sales", (c) => sales.saleList(c.con, c.now));
 SHARED.post("/sales", (c) => sales.createSale(c.con, c.now, c.biz, c.body));
 SHARED.post("/sales/(\\d+)/payments", (c) => sales.recordPayment(c.con, c.now, c.arg(1), c.body));
+SHARED.post("/sales/(\\d+)/edit", (c) => sales.editSale(c.con, c.now, c.biz, c.arg(1), c.body));
 SHARED.post("/sales/(\\d+)/void", (c) => sales.voidSale(c.con, c.now, c.biz, c.arg(1), c.body));
 SHARED.post("/payments/(\\d+)/void", (c) => sales.voidPayment(c.con, c.now, c.arg(1), c.body));
 
@@ -181,6 +182,7 @@ SHARED.post("/payments/(\\d+)/void", (c) => sales.voidPayment(c.con, c.now, c.ar
 SHARED.get("/proformas", (c) => sales.proformaList(c.con, c.now, c.biz));
 SHARED.post("/proformas", (c) => sales.createProforma(c.con, c.now, c.biz, c.body));
 SHARED.post("/proformas/(\\d+)/convert", (c) => sales.convertProforma(c.con, c.now, c.biz, c.arg(1), c.body));
+SHARED.post("/proformas/(\\d+)/edit", (c) => sales.editProforma(c.con, c.now, c.biz, c.arg(1), c.body));
 SHARED.post("/proformas/(\\d+)/void", (c) => sales.voidProforma(c.con, c.now, c.arg(1), c.body));
 
 // customers

@@ -47,7 +47,7 @@ export default function Products() {
       <Loaded state={state} blocks={[110, 460]}>{(data) => <ProductList data={data} onOpen={setOpenId} />}</Loaded>
       {form && state.data ? (
         <ProductForm product={form.id ? form : null} data={state.data} onClose={() => setForm(null)}
-          onSaved={(p) => { changed(); setForm(null); setOpenId(p.id); }} />
+          onSaved={(p) => { changed(); setForm(null); setOpenId(p.id); }} onDeleted={() => { changed(); setForm(null); setOpenId(null); }} />
       ) : null}
       {openId ? <ProductDetail id={openId} onClose={() => setOpenId(null)} onChanged={changed} onEdit={(p) => { setOpenId(null); setForm(p); }} /> : null}
     </>
@@ -236,7 +236,7 @@ function CountForm({ product, onCancel, onDone }) {
 
 const BLANK = { name: "", brand: "", category: "", model_no: "", cost: "", price: "", reorder_level: "3", warranty_months: "12", notes: "", opening_qty: "" };
 
-function ProductForm({ product, data, onClose, onSaved }) {
+function ProductForm({ product, data, onClose, onSaved, onDeleted }) {
   const biz = useBiz();
   const [f, setF] = useState(() => (product ? Object.fromEntries(Object.keys(BLANK).map((k) => [k, product[k] == null ? "" : String(product[k])])) : BLANK));
   const { busy, error, save } = useSave();
@@ -287,6 +287,12 @@ function ProductForm({ product, data, onClose, onSaved }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{product ? "Save changes" : "Add product"}</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {product ? (
+            <Can page="products" action="delete">
+              <ActionButton post={biz.api(`/products/${product?.id}/delete`)} confirm="Delete for good?" success="Product deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDeleted}><Icon name="trash" size={16} />Delete</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>

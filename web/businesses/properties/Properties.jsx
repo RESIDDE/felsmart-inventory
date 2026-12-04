@@ -309,6 +309,12 @@ function EstateForm({ estate, kinds, onClose, onDone }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Save</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {estate ? (
+            <Can page="properties" action="delete">
+              <ActionButton post={biz.api(`/estates/${estate.id}/delete`)} confirm="Delete for good?" success="Deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDone}><Icon name="trash" size={16} />Delete</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>

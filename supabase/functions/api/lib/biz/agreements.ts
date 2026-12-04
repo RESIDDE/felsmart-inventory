@@ -181,12 +181,13 @@ async function saleVehicle(con: Db, saleId: number, vehicleId: number) {
 
 // ---------------------------------------------------------------- making one
 
-export async function create(con: Db, now: Now, body: any) {
+export async function create(con: Db, now: Now, body: any, existing: R | null = null) {
   const saleId = Number(get(body, "sale_id"));
   const vehicleId = Number(get(body, "vehicle_id"));
   if (!Number.isInteger(saleId) || !Number.isInteger(vehicleId)) throw new AppError("Choose the vehicle sold.");
   const { sale, line, vehicle } = await saleVehicle(con, saleId, vehicleId);
-  if (await con.one("SELECT 1 FROM agreements WHERE kind = 'sale' AND sale_id = ? AND vehicle_id = ? AND status = 'active'", saleId, vehicleId)) {
+  if (await con.one("SELECT 1 FROM agreements WHERE kind = 'sale' AND sale_id = ? AND vehicle_id = ? AND status = 'active' AND id IS DISTINCT FROM ?",
+    saleId, vehicleId, existing?.id ?? null)) {
     throw new AppError("This vehicle already has an agreement. Void it first to make a new one.");
   }
   const b = get(body, "buyer") || {};
@@ -215,16 +216,23 @@ export async function create(con: Db, now: Now, body: any) {
   const v = agreementVehicle(vehicle);
   const terms = [...standard, ...(vehicle.warranty ? [`Warranty: ${vehicle.warranty}.`] : []), ...extra];
 
-  const number = await nextNumber(con, "agreement", "AGR");
+  const number = existing ? existing.agreement_no : await nextNumber(con, "agreement", "AGR");
   const data = {
     ...(await letterhead(con)), logo: await logo(con),
-    buyer, vehicle: v, papers, delivery, terms,
+    buyer, vehicle: v, papers, delivery, terms, extra_terms: extra,
     money: { price: line.amount, invoice_no: sale.invoice_no, sold_on: sale.sold_on, invoice_total: sale.total, others,
       paid_to_date: pay.paid_to_date, balance: pay.balance, payments: pay.payments, schedule, payment_note: paymentNote,
       // paid in full: the day the last payment came in
       paid_in_full_on: pay.balance ? null : (pay.payments.at(-1)?.paid_on ?? null) },
     issued_by: con.actor,
   };
+  if (existing) {
+    await con.run("UPDATE agreements SET agreed_on = ?, buyer_name = ?, vehicle = ?, price = ?, data = ? WHERE id = ?",
+      agreedOn, buyer.name, vehicleTitle(vehicle), line.amount, JSON.stringify(data), existing.id);
+    await log(con, now, "agreement.edited", `Edited sale agreement ${number} (before anyone signed): ${vehicleTitle(vehicle)} to ${buyer.name}`,
+      "agreement", existing.id);
+    return { ok: true, id: existing.id, agreement_no: number };
+  }
   const id = await con.insert(
     "INSERT INTO agreements (agreement_no, sale_id, vehicle_id, agreed_on, buyer_name, vehicle, price, data, token, allow_download, " +
       "created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -290,6 +298,30 @@ export async function voidOne(con: Db, now: Now, id: number, body: any) {
   const reason = text(body, "reason", 240, "Say why the agreement is being voided.")!;
   await con.run("UPDATE agreements SET status = 'void', void_reason = ?, voided_at = ? WHERE id = ?", reason, ts(now), id);
   await log(con, now, "agreement.void", `Voided ${kindName(a)} ${a.agreement_no}: ${reason}`, "agreement", id);
+  return { ok: true };
+}
+
+/** Change an agreement before anyone has signed it: same number and link. Once someone signs, void it and make a new one. */
+export async function edit(con: Db, now: Now, id: number, body: any) {
+  const a = await getRow(con, id);
+  if (a.status !== "active") throw new AppError("This agreement has been voided, so it can't be changed.");
+  const signed = await con.rows("SELECT name FROM agreement_signatures WHERE agreement_id = ?", id);
+  if (signed.length) {
+    throw new AppError(`${signed.map((x) => x.name).join(", ")} already signed it, so it can't be changed. Void it and make a new one ` +
+      "(or remove the signatures first, if they were made by mistake).");
+  }
+  if (a.kind === "transfer") return createTransfer(con, now, body, a);
+  return create(con, now, { ...body, sale_id: a.sale_id, vehicle_id: a.vehicle_id }, a);
+}
+
+/** Delete an agreement nobody has signed (made by mistake). A signed one can only be voided, so it stays on record. */
+export async function remove(con: Db, now: Now, id: number) {
+  const a = await getRow(con, id);
+  if (await con.one("SELECT 1 FROM agreement_signatures WHERE agreement_id = ?", id)) {
+    throw new AppError("Someone has signed this agreement, so it can't be deleted. Void it instead: it stays on record, crossed out.");
+  }
+  await con.run("DELETE FROM agreements WHERE id = ?", id);
+  await log(con, now, "agreement.deleted", `Deleted ${kindName(a)} ${a.agreement_no} (nobody had signed it)`, "agreement", id);
   return { ok: true };
 }
 
@@ -451,7 +483,7 @@ export async function transferDraft(con: Db) {
   };
 }
 
-export async function createTransfer(con: Db, now: Now, body: any) {
+export async function createTransfer(con: Db, now: Now, body: any, existing: R | null = null) {
   const owner = party(body, "owner", "owner");
   const buyer = party(body, "buyer", "buyer");
   if (owner.name.toLowerCase() === buyer.name.toLowerCase()) throw new AppError("The owner and the buyer must be different people.");
@@ -462,7 +494,8 @@ export async function createTransfer(con: Db, now: Now, body: any) {
     const row = await con.one("SELECT * FROM vehicles WHERE id = ?", vehicleId);
     if (!row) throw new AppError("That vehicle is no longer in the inventory.", 404);
     if (row.status === "sold") throw new AppError("That vehicle has already been sold.");
-    if (await con.one("SELECT 1 FROM agreements WHERE kind = 'transfer' AND vehicle_id = ? AND status = 'active'", vehicleId)) {
+    if (await con.one("SELECT 1 FROM agreements WHERE kind = 'transfer' AND vehicle_id = ? AND status = 'active' AND id IS DISTINCT FROM ?",
+      vehicleId, existing?.id ?? null)) {
       throw new AppError("This vehicle already has a transfer agreement. Void it first to make a new one.");
     }
     v = agreementVehicle(row);
@@ -491,10 +524,10 @@ export async function createTransfer(con: Db, now: Now, body: any) {
   if (extra.length > 15 || extra.some((t) => t.length > 1000)) throw new AppError("Keep the extra terms shorter.");
   const terms = [...(await settings(con)).transfer_terms.split("\n").filter(Boolean), ...extra];
 
-  const number = await nextNumber(con, "transfer", "TOA");
+  const number = existing ? existing.agreement_no : await nextNumber(con, "transfer", "TOA");
   const data = {
     ...(await letterhead(con)), logo: await logo(con), kind: "transfer",
-    owner, buyer, vehicle: v, papers, delivery: text(body, "delivery", 160), terms, transfer_on: transferOn,
+    owner, buyer, vehicle: v, papers, delivery: text(body, "delivery", 160), terms, extra_terms: extra, transfer_on: transferOn,
     money: {
       price, fee, buyer_total: buyerTotal, paid_to_date: paid, payment_method: text(body, "payment_method", 60),
       balance, schedule, payment_note: text(body, "payment_note", 300),
@@ -502,6 +535,13 @@ export async function createTransfer(con: Db, now: Now, body: any) {
     },
     issued_by: con.actor,
   };
+  if (existing) {
+    await con.run("UPDATE agreements SET vehicle_id = ?, agreed_on = ?, buyer_name = ?, owner_name = ?, vehicle = ?, price = ?, data = ? WHERE id = ?",
+      vehicleId, agreedOn, buyer.name, owner.name, v.title, price, JSON.stringify(data), existing.id);
+    await log(con, now, "agreement.edited", `Edited transfer of ownership agreement ${number} (before anyone signed): ${v.title}, ${owner.name} to ${buyer.name}`,
+      "agreement", existing.id);
+    return { ok: true, id: existing.id, agreement_no: number };
+  }
   const id = await con.insert(
     "INSERT INTO agreements (kind, agreement_no, sale_id, vehicle_id, agreed_on, buyer_name, owner_name, vehicle, price, data, token, " +
       "allow_download, created_by, created_at) VALUES ('transfer',?,NULL,?,?,?,?,?,?,?,?,?,?,?)",

@@ -88,6 +88,14 @@ async function onVoid(con: Db, now: Now, sale: R, items: Line[]) {
   }
 }
 
+async function onRelease(con: Db, now: Now, sale: R, items: Line[]) {
+  for (const x of items) {
+    if (x.item_id && (await con.one("SELECT 1 FROM produce WHERE id = ?", x.item_id))) {
+      await move(con, now, x.item_id, "return", x.qty, null, ["sale", sale.id], `${sale.invoice_no} edited`);
+    }
+  }
+}
+
 async function stockForForms(con: Db) {
   return (await con.rows("SELECT * FROM produce ORDER BY name")).map((p) => ({
     id: p.id, title: p.name, label: `${p.name} (per ${p.unit})`, price: p.price,
@@ -115,6 +123,44 @@ async function counts(con: Db, now: Now) {
 }
 
 // ---------------------------------------------------------------- the Farm page: plots and batches
+
+// ---------------------------------------------------------------- deleting what was added by mistake
+
+async function removePlot(con: Db, now: Now, id: number) {
+  const p = await con.one("SELECT name FROM plots WHERE id = ?", id);
+  if (!p) throw new AppError("That field, house or pond isn't on record.", 404);
+  if (await con.one("SELECT 1 FROM batches WHERE plot_id = ?", id)) {
+    throw new AppError(`${p.name} has batches on record, so it can't be deleted.`);
+  }
+  await con.run("DELETE FROM plots WHERE id = ?", id);
+  await log(con, now, "plot.deleted", `Deleted ${p.name}`, "plot", id);
+  return { ok: true };
+}
+
+async function removeBatch(con: Db, now: Now, id: number) {
+  const b = await con.one("SELECT batch_no, name FROM batches WHERE id = ?", id);
+  if (!b) throw new AppError("That batch isn't on record.", 404);
+  if (await con.one("SELECT 1 FROM produce_moves WHERE batch_id = ?", id)) {
+    throw new AppError(`${b.batch_no} has harvests on record, so it can't be deleted. Close it instead.`);
+  }
+  if (await con.one("SELECT 1 FROM expenses WHERE link_id = ?", id)) {
+    throw new AppError(`${b.batch_no} has costs recorded against it, so it can't be deleted. Close it instead.`);
+  }
+  await con.run("DELETE FROM batches WHERE id = ?", id);
+  await log(con, now, "batch.deleted", `Deleted batch ${b.batch_no} (${b.name})`, "batch", id);
+  return { ok: true };
+}
+
+async function removeProduce(con: Db, now: Now, id: number) {
+  const p = await con.one("SELECT name FROM produce WHERE id = ?", id);
+  if (!p) throw new AppError("That produce isn't on record.", 404);
+  const used = await con.one("SELECT 1 FROM produce_moves WHERE produce_id = ? UNION ALL SELECT 1 FROM sale_items WHERE item_id = ? " +
+    "UNION ALL SELECT 1 FROM proforma_items WHERE item_id = ? LIMIT 1", id, id, id);
+  if (used) throw new AppError(`${p.name} has been harvested, sold or quoted, so it stays on record.`);
+  await con.run("DELETE FROM produce WHERE id = ?", id);
+  await log(con, now, "produce.deleted", `Deleted produce ${p.name}`, "produce", id);
+  return { ok: true };
+}
 
 async function savePlot(con: Db, now: Now, id: number | null, body: any) {
   const kind = get(body, "kind") || "";
@@ -412,9 +458,12 @@ routes.get("/produce", (c) => produceList(c.con, c.now));
 routes.get("/produce/(\\d+)", (c) => produceDetail(c.con, c.now, c.arg(1)));
 routes.post("/produce", (c) => saveProduce(c.con, c.now, null, c.body));
 routes.post("/produce/(\\d+)", (c) => saveProduce(c.con, c.now, c.arg(1), c.body));
+routes.post("/plots/(\\d+)/delete", (c) => removePlot(c.con, c.now, c.arg(1)));
+routes.post("/batches/(\\d+)/delete", (c) => removeBatch(c.con, c.now, c.arg(1)));
+routes.post("/produce/(\\d+)/delete", (c) => removeProduce(c.con, c.now, c.arg(1)));
 routes.post("/produce/(\\d+)/adjust", (c) => adjustProduce(c.con, c.now, c.arg(1), c.body));
 
 export const agro: Business = {
   key: "agro", ITEM, REQUIRES_ITEM: false, PLANS: false, LINK, TABLES: ["produce_moves", "produce", "batches", "plots"],
-  lineFor, canSell, onSold, onVoid, stockForForms, linkExists, linkOptions, counts, dashboard, routes,
+  lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions, counts, dashboard, routes,
 };

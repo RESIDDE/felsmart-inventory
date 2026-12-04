@@ -9,7 +9,7 @@ import { addDays, addMonths, date, digits, naira, today, units } from "../../sha
 import { useBiz } from "../business.jsx";
 import { Choices, MoneyInput } from "./common.jsx";
 import BankChooser, { defaultBanks } from "./BankChooser.jsx";
-import CustomerPicker, { customerBody } from "./CustomerPicker.jsx";
+import CustomerPicker, { BLANK_CUSTOMER, customerBody } from "./CustomerPicker.jsx";
 import Dialog from "./Dialog.jsx";
 
 let lastKey = 0;
@@ -32,27 +32,59 @@ export function planSchedule(total, plan, soldOn) {
   return rows;
 }
 
+/** The lines of a sale or proforma being edited, as the form's lines. */
+function linesOf(items) {
+  return items.map((x) => (x.item_id ? newLine("item", { item_id: String(x.item_id), qty: String(x.qty), unit_price: String(x.unit_price) })
+    : x.spec ? newLine("typed", { spec: x.spec, qty: String(x.qty), unit_price: String(x.unit_price) })
+      : newLine("charge", { description: x.description, unit_price: String(x.unit_price) })));
+}
+
 /**
  * mode: "sale" | "proforma". options: /api/<business>/form-options. itemIds: things to start with (e.g. the vehicle
  * whose Sell button was pressed). onSubmit(body) receives what POST /sales or /proformas expects.
+ * initial: a sale or proforma to edit (same number). Payments, the payment plan and bank accounts aren't changed here.
  */
-export default function DocumentForm({ mode, options, itemIds = [], customerId, busy, error, onSubmit }) {
+export default function DocumentForm({ mode, options, itemIds = [], customerId, initial = null, busy, error, onSubmit }) {
   const biz = useBiz();
   const isSale = mode === "sale";
-  const stock = useMemo(() => Object.fromEntries(options.stock.map((v) => [String(v.id), v])), [options.stock]);
-  const [pick, setPick] = useState(() => (customerId && options.customers.some((x) => x.id === Number(customerId))
-    ? { mode: "linked", id: Number(customerId) } : { mode: "search" }));
+  const isEdit = !!initial;
+  // editing: what's already on it counts as available (a sold vehicle, or the fans this sale took out of stock)
+  const stockList = useMemo(() => {
+    if (!initial) return options.stock;
+    const list = options.stock.map((v) => {
+      const mine = initial.items.find((x) => x.item_id === v.id);
+      return mine && isSale && v.available !== null ? { ...v, available: v.available + mine.qty } : v;
+    });
+    for (const x of initial.items) {
+      if (x.item_id && !list.some((v) => v.id === x.item_id)) {
+        const unique = ["felsmart", "properties"].includes(biz.key);
+        list.push({ id: x.item_id, title: x.description, label: x.description, price: x.unit_price, status: "ok",
+          hint: x.details || "On this sale", available: unique ? null : x.qty, unit: x.unit, decimals: x.unit ? 1 : 0 });
+      }
+    }
+    return list;
+  }, [options.stock, initial, isSale, biz.key]);
+  const stock = useMemo(() => Object.fromEntries(stockList.map((v) => [String(v.id), v])), [stockList]);
+  const [pick, setPick] = useState(() => {
+    const id = initial ? initial.customer_id : customerId;
+    if (id && options.customers.some((x) => x.id === Number(id))) return { mode: "linked", id: Number(id) };
+    if (initial) return { mode: "new", record: { ...BLANK_CUSTOMER, name: initial.customer_name || "", phone: initial.customer_phone || "",
+      email: initial.customer_email || "", address: initial.customer_address || "" } };
+    return { mode: "search" };
+  });
   const customer = customerBody(pick);
   const [lines, setLines] = useState(() => {
+    if (initial) return linesOf(initial.items);
     const start = itemIds.map((id) => stock[String(id)]).filter(Boolean)
       .map((v) => newLine("item", { item_id: String(v.id), unit_price: String(v.price) }));
     return start.length ? start : [newLine("item")];
   });
-  const [discount, setDiscount] = useState("");
-  const [vat, setVat] = useState(false);
-  const [dates, setDates] = useState(isSale ? { sold_on: today(), due_on: "" }
-    : { issued_on: today(), valid_until: addDays(today(), options.proforma_valid_days) });
-  const [notes, setNotes] = useState("");
+  const [discount, setDiscount] = useState(initial?.discount ? String(initial.discount) : "");
+  const [vat, setVat] = useState(!!initial?.vat);
+  const vatRate = initial?.vat_rate > 0 ? initial.vat_rate : options.vat_rate;
+  const [dates, setDates] = useState(isSale ? { sold_on: initial?.sold_on || today(), due_on: initial?.due_on || "" }
+    : { issued_on: initial?.issued_on || today(), valid_until: initial?.valid_until || addDays(today(), options.proforma_valid_days) });
+  const [notes, setNotes] = useState(initial?.notes || "");
   const [payment, setPayment] = useState({ amount: "", method: options.methods[0], reference: "" });
   const [plan, setPlan] = useState(null);   // { deposit, count, every, first_due } when paying in instalments
   const [banks, setBanks] = useState(() => defaultBanks(options.bank_accounts, isSale ? "invoice" : "proforma"));
@@ -62,7 +94,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
   const lineTotal = (l) => Math.round((Number(l.qty) || 0) * (Number(l.unit_price) || 0));
   const subtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0);
   const off = Math.min(Number(discount) || 0, subtotal);
-  const vatAmount = vat ? Math.round(((subtotal - off) * options.vat_rate) / 100) : 0;
+  const vatAmount = vat ? Math.round(((subtotal - off) * vatRate) / 100) : 0;
   const total = subtotal - off + vatAmount;
   const used = new Set(lines.map((l) => l.item_id).filter(Boolean));
   const filled = lines.filter((l) => (l.kind === "item" ? l.item_id
@@ -93,7 +125,9 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
     const items = filled.map((l) => (l.kind === "item" ? { item_id: Number(l.item_id), qty: l.qty, unit_price: l.unit_price }
       : l.kind === "typed" ? { spec: l.spec, qty: l.qty, unit_price: l.unit_price }
         : { description: l.description, unit_price: l.unit_price }));
-    const body = { customer, items, discount, vat, notes, ...dates, bank_accounts: banks };
+    const body = { customer, items, discount, vat, notes, ...dates };
+    if (isEdit) return onSubmit(body);   // banks, payments and the plan stay as they are
+    body.bank_accounts = banks;
     if (isSale && plan) body.plan = plan;
     if (isSale && paying) body.payment = payment;
     onSubmit(body);
@@ -146,7 +180,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
                       <select className="select sm" value={l.item_id} aria-label={`Line ${i + 1}: ${biz.item.one}`}
                         onChange={(e) => { const s = stock[e.target.value]; setLine(l.key, { item_id: e.target.value, unit_price: s ? String(s.price) : "", qty: "1" }); }}>
                         <option value="">{biz.item.pick}</option>
-                        {options.stock.filter((s) => !used.has(String(s.id)) || String(s.id) === l.item_id).map((s) => (
+                        {stockList.filter((s) => !used.has(String(s.id)) || String(s.id) === l.item_id).map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.label}{s.status === "reserved" ? " (reserved)" : s.status === "out" ? " (none in stock)" : ""}
                           </option>
@@ -191,7 +225,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
         <datalist id="extra-charges">{biz.extras.map((x) => <option key={x} value={x} />)}</datalist>
         <div className="row wrap">
           <button type="button" className="btn btn-sm" onClick={() => setLines([...lines, newLine("item")])}
-            disabled={used.size >= options.stock.length}>
+            disabled={used.size >= stockList.length}>
             <Icon name={biz.item.icon} size={16} />Add {biz.item.one}
           </button>
           {typed ? (
@@ -202,7 +236,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
           <button type="button" className="btn btn-sm" onClick={() => setLines([...lines, newLine("charge")])}>
             <Icon name="plus" size={16} />Add charge
           </button>
-          {!options.stock.length ? <span className="muted small">Nothing in stock to choose from yet{typed ? `: type one in with “${typed.button}”` : ""}.</span> : null}
+          {!stockList.length ? <span className="muted small">Nothing in stock to choose from yet{typed ? `: type one in with “${typed.button}”` : ""}.</span> : null}
         </div>
 
         <dl className="totals">
@@ -215,7 +249,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
             <dt>
               <label className="check">
                 <input type="checkbox" checked={vat} onChange={(e) => setVat(e.target.checked)} />
-                Add VAT ({options.vat_rate}%)
+                Add VAT ({vatRate}%)
               </label>
             </dt>
             <dd className="num">{vat ? naira(vatAmount) : "—"}</dd>
@@ -224,7 +258,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
         </dl>
       </section>
 
-      {isSale && options.plans ? (
+      {isSale && options.plans && !isEdit ? (
         <section className="form-section">
           <h3>How the customer pays</h3>
           <Choices value={plan ? "plan" : "outright"} label="Payment terms"
@@ -258,11 +292,13 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
         </section>
       ) : null}
 
-      <section className="form-section">
-        <h3>Bank account on the {isSale ? "invoice" : "proforma"}</h3>
-        <BankChooser accounts={options.bank_accounts || []} kinds={options.doc_kinds || {}} kind={isSale ? "invoice" : "proforma"}
-          value={banks} onChange={setBanks} />
-      </section>
+      {!isEdit ? (
+        <section className="form-section">
+          <h3>Bank account on the {isSale ? "invoice" : "proforma"}</h3>
+          <BankChooser accounts={options.bank_accounts || []} kinds={options.doc_kinds || {}} kind={isSale ? "invoice" : "proforma"}
+            value={banks} onChange={setBanks} />
+        </section>
+      ) : null}
 
       <section className="form-section">
         <h3>{isSale ? "Dates" : "Validity"}</h3>
@@ -293,7 +329,10 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
           <textarea className="input textarea" rows={2} value={notes} maxLength={600} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
 
-      {isSale ? (
+      {isSale && isEdit && initial.paid ? (
+        <p className="notice small">{naira(initial.paid)} has been paid on this sale. Its receipts stay as issued; the new total can't be less than that.</p>
+      ) : null}
+      {isSale && !isEdit ? (
         <section className="form-section">
           <h3>Payment received today</h3>
           <p className="muted small">Leave the amount empty if the customer hasn't paid yet. You can record payments later.</p>
@@ -339,10 +378,11 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
             {short.length ? <span className="bad-text"> · not enough in stock for {short.length === 1 ? "one line" : `${short.length} lines`}</span> : null}
           </span>
           <button className="btn btn-primary" type="submit"
-            disabled={busy || !customer || !filled.length || (isSale && biz.requiresItem && !hasItem) || paying > total
+            disabled={busy || !customer || !filled.length || (isSale && biz.requiresItem && !hasItem) || paying > total || (isEdit && isSale && total < (initial.paid || 0))
               || short.length > 0 || badQty || planBad}>
             {busy ? <Spinner /> : <Icon name={isSale ? "file" : "clipboard"} size={18} />}
-            {isSale ? (paying ? "Record sale · issue invoice and receipt" : "Record sale · issue invoice") : "Issue proforma"}
+            {isEdit ? `Save changes to ${initial.invoice_no || initial.proforma_no}`
+              : isSale ? (paying ? "Record sale · issue invoice and receipt" : "Record sale · issue invoice") : "Issue proforma"}
           </button>
         </div>
       </div>

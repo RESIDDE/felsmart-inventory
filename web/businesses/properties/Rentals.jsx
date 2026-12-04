@@ -5,8 +5,8 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addMonths, addDays, date, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
-import { Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Panel, Section } from "../../app/components/common.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
+import { ActionButton, Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Panel, Section } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
 
@@ -44,7 +44,7 @@ export default function Rentals() {
       <Loaded state={state} blocks={[110, 420]}>
         {(data) => <RentalBook data={data} onOpen={setOpenId} onLet={(unitId) => setLetting({ unitId: String(unitId) })} />}
       </Loaded>
-      {open ? <LeaseDialog lease={open} onClose={() => setOpenId(null)} onChanged={changed} /> : null}
+      {open ? <LeaseDialog lease={open} onClose={() => setOpenId(null)} onChanged={changed} onDeleted={() => { setOpenId(null); changed(); }} /> : null}
       {letting && state.data ? <NewLease vacant={state.data.vacant} unitId={letting.unitId} onClose={() => setLetting(null)} onDone={changed} /> : null}
     </>
   );
@@ -111,9 +111,9 @@ function RentalBook({ data, onOpen, onLet }) {
   );
 }
 
-function LeaseDialog({ lease: x, onClose, onChanged }) {
+function LeaseDialog({ lease: x, onClose, onChanged, onDeleted }) {
   const biz = useBiz();
-  const [mode, setMode] = useState(null); // "extend" | "end"
+  const [mode, setMode] = useState(null); // "extend" | "end" | "edit"
   const [billed, setBilled] = useState(null);
   // the period just billed: the button stays off until the lease reloads with the next one, so it can't bill twice
   const [billedFrom, setBilledFrom] = useState(null);
@@ -148,6 +148,15 @@ function LeaseDialog({ lease: x, onClose, onChanged }) {
           ) : <span className="muted small">Every period of this lease has been billed.</span>}
           <button type="button" className="btn btn-sm" onClick={() => { setMode("extend"); setBilled(null); }} disabled={mode === "extend"}><Icon name="refresh" size={16} />Renew</button>
           <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => { setMode("end"); setBilled(null); }} disabled={mode === "end"}><Icon name="logout" size={16} />Tenant moving out</button>
+          <Can page="rentals" action="edit">
+            <button type="button" className="btn btn-sm" onClick={() => { setMode("edit"); setBilled(null); }} disabled={mode === "edit"}><Icon name="edit" size={16} />Edit lease</button>
+          </Can>
+          {!x.bills.length ? (
+            <Can page="rentals" action="delete">
+              <ActionButton post={biz.api(`/leases/${x.id}/delete`)} confirm="Delete for good?" success={`Lease ${x.lease_no} deleted. The property is vacant again.`}
+                className="btn btn-sm btn-danger-outline" onDone={onDeleted}><Icon name="trash" size={16} />Delete lease</ActionButton>
+            </Can>
+          ) : null}
         </div>
       ) : null}
       <FormError>{bill.error}</FormError>
@@ -158,6 +167,7 @@ function LeaseDialog({ lease: x, onClose, onChanged }) {
         </IssuedNotice>
       ) : null}
       {mode === "extend" ? <ExtendForm lease={x} onCancel={() => setMode(null)} onDone={() => { setMode(null); onChanged(); }} /> : null}
+      {mode === "edit" ? <EditLeaseForm lease={x} onCancel={() => setMode(null)} onDone={() => { setMode(null); onChanged(); }} /> : null}
       {mode === "end" ? <EndForm lease={x} onCancel={() => setMode(null)} onDone={() => { setMode(null); onChanged(); }} /> : null}
 
       <Section label="Rent bills">
@@ -175,6 +185,60 @@ function LeaseDialog({ lease: x, onClose, onChanged }) {
         ) : <span className="muted small">No rent billed yet.</span>}
       </Section>
     </Dialog>
+  );
+}
+
+/** Correct a lease's details. The dates can change only while no rent has been billed on it. */
+function EditLeaseForm({ lease: l, onCancel, onDone }) {
+  const biz = useBiz();
+  const billed = l.bills.length > 0;
+  const after = addDays(l.end_on, 1);
+  const months = (Number(after.slice(0, 4)) - Number(l.start_on.slice(0, 4))) * 12 + Number(after.slice(5, 7)) - Number(l.start_on.slice(5, 7));
+  const [f, setF] = useState({
+    tenant_name: l.tenant_name || "", tenant_phone: l.tenant_phone || "", tenant_email: l.tenant_email || "",
+    rent: String(l.rent), service_charge: l.service_charge ? String(l.service_charge) : "", deposit: l.deposit ? String(l.deposit) : "",
+    start_on: l.start_on, months: String(months || 12), notes: l.notes || "",
+  });
+  const { busy, error, save } = useSave(onDone);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  function submit(e) {
+    e.preventDefault();
+    const body = { ...f, period: l.period };
+    if (billed) { delete body.start_on; delete body.months; }
+    save(biz.api(`/leases/${l.id}/edit`), body, `Lease ${l.lease_no} saved.`);
+  }
+  return (
+    <form className="inset-form" onSubmit={submit}>
+      <b>Edit lease {l.lease_no}</b>
+      <div className="form-grid">
+        <label className="field"><span className="field-label">Tenant</span><input className="input sm" value={f.tenant_name} onChange={set("tenant_name")} maxLength={120} required autoFocus /></label>
+        <label className="field"><span className="field-label">Phone</span><input className="input sm" value={f.tenant_phone} onChange={set("tenant_phone")} maxLength={40} inputMode="tel" /></label>
+        <label className="field"><span className="field-label">Email</span><input className="input sm" type="email" value={f.tenant_email} onChange={set("tenant_email")} maxLength={120} /></label>
+      </div>
+      <div className="form-grid">
+        <div className="field"><label className="field-label" htmlFor="el-rent">Rent (a {l.period})</label>
+          <MoneyInput id="el-rent" className="sm" value={f.rent} onChange={(rent) => setF({ ...f, rent })} required /></div>
+        <div className="field"><label className="field-label" htmlFor="el-sc">Service charge</label>
+          <MoneyInput id="el-sc" className="sm" value={f.service_charge} onChange={(service_charge) => setF({ ...f, service_charge })} placeholder="0" /></div>
+        <div className="field"><label className="field-label" htmlFor="el-dep">Caution deposit</label>
+          <MoneyInput id="el-dep" className="sm" value={f.deposit} onChange={(deposit) => setF({ ...f, deposit })} placeholder="0" /></div>
+      </div>
+      {billed ? <span className="muted small">Rent has been billed on this lease, so its dates stay as they are. Use Renew to extend it.</span> : (
+        <div className="form-grid">
+          <label className="field"><span className="field-label">Starts on</span><input className="input sm" type="date" value={f.start_on} onChange={set("start_on")} required /></label>
+          <label className="field"><span className="field-label">Length (months)</span>
+            <input className="input sm num" inputMode="numeric" value={f.months} onChange={(e) => setF({ ...f, months: digits(e.target.value).slice(0, 3) })} required />
+            <span className="field-hint">Ends {date(addDays(addMonths(f.start_on, Number(f.months) || 0), -1))}</span></label>
+        </div>
+      )}
+      <label className="field"><span className="field-label">Notes <span className="field-hint">(optional)</span></span>
+        <textarea className="input textarea" rows={2} value={f.notes} onChange={set("notes")} maxLength={400} /></label>
+      <FormError>{error}</FormError>
+      <div className="row wrap">
+        <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Save changes</button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

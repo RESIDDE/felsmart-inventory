@@ -10,7 +10,7 @@ import { api } from "../../shared/lib/api.js";
 import { date, naira } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import { Loaded, PageHeader, Panel, SearchInput, Segmented, Toggle, rowProps, useSave, Pager, usePager } from "../../app/components/common.jsx";
+import { ActionButton, Loaded, PageHeader, Panel, SearchInput, Segmented, Toggle, rowProps, useSave, Pager, usePager } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { KINDS, PAPERS, rolesOf } from "./agreementKinds.js";
 import ScheduleRows from "./ScheduleRows.jsx";
@@ -60,7 +60,7 @@ export default function Agreements() {
                 <p className="page-intro">When Felsmart helps a private owner sell their vehicle: ownership passes from the owner to the buyer, with Felsmart as agent.
                   It sets out the price, Felsmart's fee and who pays it, what the owner receives, and the transfer date. Signed by the owner, the buyer, Felsmart and two witnesses.</p>
               )}
-              <AgreementList key={tab} kind={tab} rows={rows} />
+              <AgreementList key={tab} kind={tab} rows={rows} onChanged={state.reload} />
               <TermsPanel key={`terms-${tab}`} kind={tab} settings={data.settings} onDone={state.reload} />
             </>
           );
@@ -94,7 +94,27 @@ function Ready({ rows, onMake }) {
 const signedCount = (a) => a.signed.length;
 const allSigned = (a) => a.signed.length === Object.keys(rolesOf(a)).length;
 
-function AgreementList({ rows, kind }) {
+/** Edit and delete right on the list, for agreements nobody has signed yet; signed ones are opened, and voided there. */
+function RowActions({ a, onChanged }) {
+  const biz = useBiz();
+  const navigate = useNavigate();
+  if (a.status !== "active" || a.signed.length) {
+    return <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(biz.to(`/agreements/${a.id}`))}>Open</button>;
+  }
+  return (
+    <span className="row" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "nowrap" }}>
+      <Can page="agreements" action="edit">
+        <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/agreements/${a.id}?edit=1`))}><Icon name="edit" size={15} />Edit</button>
+      </Can>
+      <Can page="agreements" action="delete">
+        <ActionButton post={biz.api(`/agreements/${a.id}/delete`)} className="btn btn-ghost btn-sm" confirm="Delete for good?"
+          success={`${a.agreement_no} deleted.`} onDone={onChanged}><Icon name="trash" size={15} />Delete</ActionButton>
+      </Can>
+    </span>
+  );
+}
+
+function AgreementList({ rows, kind, onChanged }) {
   const biz = useBiz();
   const navigate = useNavigate();
   const [show, setShow] = useState("all");
@@ -127,7 +147,7 @@ function AgreementList({ rows, kind }) {
         <>
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Agreement</th><th>{kind === "transfer" ? "Owner → buyer" : "Buyer"}</th><th className="hide-sm">Vehicle</th><th className="right hide-md">Price</th><th>Signatures</th></tr></thead>
+              <thead><tr><th>Agreement</th><th>{kind === "transfer" ? "Owner → buyer" : "Buyer"}</th><th className="hide-sm">Vehicle</th><th className="right hide-md">Price</th><th>Signatures</th><th className="right"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {pager.rows.map((a) => (
                   <tr key={a.id} {...rowProps(() => open(a))}>
@@ -136,6 +156,7 @@ function AgreementList({ rows, kind }) {
                     <td className="hide-sm">{a.vehicle}</td>
                     <td className="right hide-md num">{naira(a.price)}</td>
                     <td><SignState a={a} /></td>
+                    <td className="right" onClick={(e) => e.stopPropagation()}><RowActions a={a} onChanged={onChanged} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -168,7 +189,8 @@ function SignState({ a }) {
 
 // ---------------------------------------------------------------- making one
 
-function AgreementForm({ pick, onClose, onDone }) {
+/** initial: a sale agreement to edit (same number and link), before anyone has signed it. */
+export function AgreementForm({ pick, onClose, onDone, initial = null }) {
   const biz = useBiz();
   const [draft, setDraft] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -178,22 +200,32 @@ function AgreementForm({ pick, onClose, onDone }) {
   useEffect(() => {
     api.get(biz.api(`/agreement-draft?sale=${pick.sale_id}&vehicle=${pick.vehicle_id}`)).then((d) => {
       setDraft(d);
+      if (initial) {
+        const m = initial.data.money || {};
+        const kept = Object.fromEntries(Object.entries(initial.data.buyer || {}).map(([k, v]) => [k, v ?? ""]));
+        setF({ buyer: { ...d.buyer, ...kept }, papers: initial.data.papers || [], agreed_on: initial.agreed_on,
+          delivery: initial.data.delivery || "", extra_terms: (initial.data.extra_terms || []).join("\n"),
+          schedule: (m.schedule?.length ? m.schedule : d.schedule).map((r) => ({ ...r, label: r.label || "", amount: String(r.amount) })),
+          payment_note: m.payment_note || "" });
+        return;
+      }
       setF({ buyer: d.buyer, papers: d.papers, agreed_on: new Date().toISOString().slice(0, 10), delivery: "", extra_terms: "",
         schedule: d.schedule.map((r) => ({ ...r, amount: String(r.amount) })), payment_note: "" });
     }).catch((e) => setLoadError(e.message));
-  }, [biz, pick]);
+  }, [biz, pick, initial]);
 
   const setBuyer = (k) => (e) => setF({ ...f, buyer: { ...f.buyer, [k]: e.target.value } });
   const togglePaper = (p) => setF({ ...f, papers: f.papers.includes(p) ? f.papers.filter((x) => x !== p) : [...f.papers, p] });
 
   async function submit(e) {
     e.preventDefault();
-    const r = await save(biz.api("/agreements"), { ...pick, ...f }, (x) => `Agreement ${x.agreement_no} made.`);
+    const r = initial ? await save(biz.api(`/agreements/${initial.id}/edit`), f, `${initial.agreement_no} updated.`)
+      : await save(biz.api("/agreements"), { ...pick, ...f }, (x) => `Agreement ${x.agreement_no} made.`);
     if (r) onDone(r.id);
   }
 
   return (
-    <Dialog title="New sale and payment agreement" onClose={onClose} width={680} closeOnOutside={false}>
+    <Dialog title={initial ? `Edit ${initial.agreement_no}` : "New sale and payment agreement"} onClose={onClose} width={680} closeOnOutside={false}>
       {loadError ? <FormError>{loadError}</FormError> : !f ? <div className="center-pad"><Spinner /></div> : (
         <form className="form" onSubmit={submit}>
           <div className="agr-pick">
@@ -238,10 +270,10 @@ function AgreementForm({ pick, onClose, onDone }) {
             <textarea className="input textarea" rows={2} value={f.extra_terms} onChange={(e) => setF({ ...f, extra_terms: e.target.value })} maxLength={3000}
               placeholder="e.g. The Seller will replace the rear tyres before delivery." /></label>
           <p className="muted xsmall">The standard terms (at the bottom of this tab) and the vehicle's warranty are added automatically.
-            Once made, the agreement doesn't change: to correct it, void it and make a new one.</p>
+            It can be edited until someone signs it; after that, void it and make a new one.</p>
           <FormError>{error}</FormError>
           <div className="row wrap">
-            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Make agreement</button>
+            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{initial ? "Save changes" : "Make agreement"}</button>
             <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
           </div>
         </form>

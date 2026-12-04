@@ -44,7 +44,7 @@ export default function Farm() {
       {openId && state.data ? <BatchDialog id={openId} farm={state.data} onClose={() => setOpenId(null)} onChanged={changed}
         onEdit={(b) => { setOpenId(null); setBatchForm(b); }} /> : null}
       {batchForm && state.data ? <BatchForm batch={batchForm.id ? batchForm : null} farm={state.data} onClose={() => setBatchForm(null)}
-        onDone={(id) => { setBatchForm(null); changed(); setOpenId(id); }} /> : null}
+        onDone={(id) => { setBatchForm(null); changed(); setOpenId(id); }} onDeleted={() => { setBatchForm(null); setOpenId(null); changed(); }} /> : null}
       {plotForm && state.data ? <PlotForm plot={plotForm.id ? plotForm : null} kinds={state.data.plot_kinds} onClose={() => setPlotForm(null)}
         onDone={() => { setPlotForm(null); changed(); }} /> : null}
     </>
@@ -225,7 +225,7 @@ function HarvestForm({ batch, before: earlier, produce, onCancel, onDone }) {
   );
 }
 
-function BatchForm({ batch, farm, onClose, onDone }) {
+function BatchForm({ batch, farm, onClose, onDone, onDeleted }) {
   const biz = useBiz();
   const [f, setF] = useState(() => ({
     kind: batch?.kind || "crop", name: batch?.name || "", plot_id: batch?.plot_id ? String(batch.plot_id) : "",
@@ -267,6 +267,12 @@ function BatchForm({ batch, farm, onClose, onDone }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{batch ? "Save" : "Start batch"}</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {batch ? (
+            <Can page="farm" action="delete">
+              <ActionButton post={biz.api(`/batches/${batch?.id}/delete`)} confirm="Delete for good?" success="Batch deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDeleted}><Icon name="trash" size={16} />Delete</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>
@@ -292,6 +298,12 @@ function PlotForm({ plot, kinds, onClose, onDone }) {
         <div className="row wrap">
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Save</button>
           <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          {plot ? (
+            <Can page="farm" action="delete">
+              <ActionButton post={biz.api(`/plots/${plot?.id}/delete`)} confirm="Delete for good?" success="Deleted."
+                className="btn btn-sm btn-danger-outline" onDone={onDone}><Icon name="trash" size={16} />Delete</ActionButton>
+            </Can>
+          ) : null}
         </div>
       </form>
     </Dialog>
