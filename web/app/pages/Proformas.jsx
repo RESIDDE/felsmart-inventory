@@ -4,7 +4,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addMonths, date, daysFromToday, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, Can } from "../business.jsx";
 import {
   Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager,
 } from "../components/common.jsx";
@@ -48,9 +48,9 @@ export default function Proformas() {
   return (
     <>
       <PageHeader title="Proforma invoices">
-        <button type="button" className="btn btn-primary" onClick={() => setQuoting({ itemIds: [] })}>
+        <Can page="proformas" action="add"><button type="button" className="btn btn-primary" onClick={() => setQuoting({ itemIds: [] })}>
           <Icon name="plus" size={18} />New proforma
-        </button>
+        </button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>
         {(data) => <ProformaList data={data} onOpen={setOpenId} onNew={() => setQuoting({ itemIds: [] })} />}
@@ -137,7 +137,7 @@ function ProformaList({ data, onOpen, onNew }) {
             <EmptyState icon="clipboard" title="No proformas yet">
               A proforma gives a customer a priced quote before they buy, for their bank or company. Turn it into a sale when they pay.
             </EmptyState>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={16} />New proforma</button>
+            <Can page="proformas" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={16} />New proforma</button></Can>
           </div>
         )}
       </section>
@@ -230,14 +230,14 @@ function ProformaDialog({ proforma: p, onClose, onChanged }) {
       <div className="row wrap">
         <Link className="btn btn-sm" to={biz.to(`/documents/${p.document_id}`)}><Icon name="printer" size={16} />View and print</Link>
         {canConvert ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("convert")} disabled={mode === "convert"}>
+          <Can page="proformas" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("convert")} disabled={mode === "convert"}>
             <Icon name="arrowRight" size={16} />Turn into sale
-          </button>
+          </button></Can>
         ) : null}
         {p.status === "open" && !sold ? (
-          <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}>
+          <Can page="proformas" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}>
             <Icon name="ban" size={16} />Void
-          </button>
+          </button></Can>
         ) : null}
       </div>
 

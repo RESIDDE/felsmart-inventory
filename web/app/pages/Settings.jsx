@@ -5,14 +5,31 @@ import { useToast } from "../../shared/components/Toast.jsx";
 import { api } from "../../shared/lib/api.js";
 import { date, initials } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, useCan } from "../business.jsx";
+import { StaffCard } from "./StaffAccess.jsx";
 import { ActionButton, Loaded, PageHeader, Panel, Toggle, useSave } from "../components/common.jsx";
 import Wordmark from "../components/Wordmark.jsx";
 import { useStaff } from "../session.jsx";
 
 export default function Settings() {
   const biz = useBiz();
+  const staff = useStaff();
+  const can = useCan();
   usePageTitle(`Settings · ${biz.name}`);
+  // without access to this business's settings they still get their own account (password, sign out)
+  if (!can("settings")) {
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <div className="settings-grid"><div className="stack" style={{ gap: 20 }}><AccountCard /></div></div>
+      </>
+    );
+  }
+  return <BusinessSettings admin={staff.is_admin} />;
+}
+
+function BusinessSettings({ admin }) {
+  const biz = useBiz();
   const state = usePolling(biz.api("/settings"), 60000);
   return (
     <>
@@ -21,16 +38,16 @@ export default function Settings() {
         {(data) => (
           <div className="settings-grid">
             <div className="stack" style={{ gap: 20 }}>
-              <p className="page-intro">Settings for <b>{biz.name}</b>: its letterhead, bank accounts, documents and expense categories. Each business in the group has its own. Staff accounts are shared by all of them.</p>
+              <p className="page-intro">Settings for <b>{biz.name}</b>: its letterhead, bank accounts, documents and expense categories. Each business in the group has its own.{admin ? " Staff logins are shared by all of them." : ""}</p>
               <CompanyCard company={data.company} logo={data.logo} onDone={state.reload} />
               <BankAccountsCard accounts={data.bank_accounts} kinds={data.doc_kinds} onDone={state.reload} />
               <DocumentsCard documents={data.documents} onDone={state.reload} />
             </div>
             <div className="stack" style={{ gap: 20 }}>
+              {admin ? <StaffCard /> : null}
               <CategoriesCard categories={data.categories} onDone={state.reload} />
-              <StaffCard staff={data.staff} onDone={state.reload} />
               <AccountCard />
-              {data.demo ? <SampleDataCard onDone={state.reload} /> : null}
+              {data.demo && admin ? <SampleDataCard onDone={state.reload} /> : null}
             </div>
           </div>
         )}
@@ -307,70 +324,6 @@ function CategoriesCard({ categories, onDone }) {
   );
 }
 
-function StaffCard({ staff, onDone }) {
-  const me = useStaff();
-  const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: "", email: "", password: "" });
-  const { busy, error, save } = useSave(async () => { await onDone(); setAdding(false); setF({ name: "", email: "", password: "" }); });
-  const active = staff.filter((s) => s.status !== "pending").length;
-  const waiting = staff.length - active;
-  return (
-    <Panel collapsible title={waiting ? `Staff accounts · ${waiting} waiting` : "Staff accounts"} icon="users" id="staff"
-      aside={!adding ? <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add staff</button> : null}>
-      <ul className="staff-list">
-        {staff.map((s) => s.status === "pending" ? (
-          // made on the sign-in page: can't sign in until someone here approves it
-          <li key={s.id} className="staff-pending">
-            <Avatar initials={initials(s.name)} size={40} />
-            <span className="stack-sm grow">
-              <b className="normal">{s.name} <span className="tag tag-warn">Waiting for approval</span></b>
-              <span className="muted small">{s.email} · asked {date(s.created_at)}</span>
-            </span>
-            <span className="row wrap">
-              <ActionButton post={`/api/staff/${s.id}/approve`} className="btn btn-primary btn-sm"
-                success={`${s.name} can now sign in.`} onDone={onDone}>Approve</ActionButton>
-              <ActionButton post={`/api/staff/${s.id}/delete`} className="btn btn-ghost btn-sm" confirm="Turn down?"
-                success={`${s.name}'s request was turned down.`} onDone={onDone}>Turn down</ActionButton>
-            </span>
-          </li>
-        ) : (
-          <li key={s.id}>
-            <Avatar initials={initials(s.name)} size={40} />
-            <span className="stack-sm grow">
-              <b className="normal">{s.name}{s.id === me.id ? <span className="muted"> (you)</span> : null}</b>
-              <span className="muted small">{s.email} · since {date(s.created_at)}</span>
-            </span>
-            {s.id !== me.id && active > 1 ? (
-              <ActionButton post={`/api/staff/${s.id}/delete`} className="btn btn-ghost btn-sm" confirm="Remove?"
-                success={`${s.name} can no longer sign in.`} onDone={onDone}>Remove</ActionButton>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {adding ? (
-        <form className="inset-form" onSubmit={(e) => { e.preventDefault(); save("/api/staff", f, `${f.name} can now sign in.`); }}>
-          <b>New staff account</b>
-          <div className="form-grid">
-            <label className="field"><span className="field-label">Name</span>
-              <input className="input sm" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} required autoFocus /></label>
-            <label className="field"><span className="field-label">Email</span>
-              <input className="input sm" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={120} required /></label>
-          </div>
-          <label className="field"><span className="field-label">Password <span className="field-hint">(8 characters or more; give it to them privately)</span></span>
-            <SecretInput value={f.password} onChange={(password) => setF({ ...f, password })} autoComplete="new-password" required /></label>
-          <FormError>{error}</FormError>
-          <div className="row wrap">
-            <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>{busy ? <Spinner /> : null}Create account</button>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAdding(false)} disabled={busy}>Cancel</button>
-          </div>
-        </form>
-      ) : null}
-      <p className="muted xsmall" style={{ marginTop: 14 }}>One account signs in to all four businesses. Each sale, receipt and expense records who entered it.
-        People can also create an account on the sign-in page; it appears here to approve before they can sign in.</p>
-    </Panel>
-  );
-}
-
 function AccountCard() {
   const staff = useStaff();
   const [open, setOpen] = useState(false);
@@ -383,7 +336,7 @@ function AccountCard() {
           <Avatar initials={initials(staff.name)} tone="ink" size={48} />
           <div className="stack-sm grow">
             <b className="normal">{staff.name}</b>
-            <span className="muted small">{staff.email}</span>
+            <span className="muted small">{[staff.username, staff.email].filter(Boolean).join(" · ")}{staff.is_admin ? " · Admin" : staff.role ? ` · ${staff.role}` : ""}</span>
           </div>
         </div>
         {open ? (

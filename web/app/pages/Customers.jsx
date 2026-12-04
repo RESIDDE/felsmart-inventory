@@ -6,7 +6,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { Avatar, EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, dateTime, initials, naira, nairaShort, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, Can } from "../business.jsx";
 import { ActionButton, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section, PagedList } from "../components/common.jsx";
 import { BLANK_CUSTOMER, CustomerFields, recordOf } from "../components/CustomerPicker.jsx";
 import Dialog from "../components/Dialog.jsx";
@@ -41,7 +41,7 @@ export default function Customers() {
   return (
     <>
       <PageHeader title="Customers">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add customer</button>
+        <Can page="customers" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add customer</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>{(data) => <CustomerBook data={data} onOpen={setOpenId} />}</Loaded>
       {openId ? <CustomerDialog id={openId} onClose={() => setOpenId(null)} onChanged={changed} onEdit={(c) => { setOpenId(null); setForm(c); }} /> : null}
@@ -131,7 +131,7 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
             <div className="row wrap">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/sales?customer=${c.id}`))}><Icon name="tag" size={16} />New sale</button>
               <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?customer=${c.id}`))}><Icon name="clipboard" size={16} />New proforma</button>
-              <button type="button" className="btn btn-sm" onClick={() => onEdit(c)}><Icon name="edit" size={16} />Edit</button>
+              <Can page="customers" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(c)}><Icon name="edit" size={16} />Edit</button></Can>
             </div>
             <div className="money-grid">
               <div><span>Bought</span><b className="num">{naira(c.spent)}</b></div>
@@ -185,8 +185,8 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
             ) : null}
             {!c.sales.length && !c.proformas.length ? (
               <div className="dialog-section">
-                <ActionButton post={biz.api(`/customers/${c.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove"
-                  success="Customer removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove customer</ActionButton>
+                <Can page="customers" action="delete"><ActionButton post={biz.api(`/customers/${c.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove"
+                  success="Customer removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove customer</ActionButton></Can>
                 <span className="muted xsmall">Only customers without sales or proformas can be removed.</span>
               </div>
             ) : null}

@@ -760,6 +760,29 @@ a.cat-bar { text-decoration: none; }
 .agr-dots i.on { background: var(--accent); }
 .agr-dots .chip { margin-left: 6px; }
 .agr-pick { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); }
+/* the agreement form's payment section */
+.agr-pay-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.agr-pay-sum span { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); min-width: 0; }
+.agr-pay-sum small { color: var(--muted); font-size: 12px; }
+.agr-pay-sum b { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.agr-pay-sum .is-due b { color: var(--amber); }
+.agr-pay-sum .is-paid b { color: var(--lime); }
+.agr-pay-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 13px; }
+.agr-pay-list li { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; padding: 7px 2px; border-bottom: 1px dashed var(--line-2); }
+.agr-pay-list b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.agr-sched { display: flex; flex-direction: column; gap: 8px; }
+.agr-sched-row { display: grid; grid-template-columns: 22px 150px 140px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.agr-sched-n { color: var(--muted); font-size: 13px; text-align: center; }
+.agr-gap { color: var(--amber); font-weight: 500; }
+.notice.good { background: var(--lime-soft); border-color: transparent; color: var(--ink); }
+.notice.good svg { color: var(--lime); }
+@media (max-width: 620px) {
+  .agr-pay-sum { grid-template-columns: 1fr; }
+  .agr-pay-list li { grid-template-columns: 1fr auto; }
+  .agr-pay-list li .muted { grid-column: 1 / -1; grid-row: 2; }
+  .agr-sched-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .agr-sched-row input:nth-of-type(3) { grid-column: 2 / 4; grid-row: 2; }
+}
 .form-h { font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
 .center-pad { display: grid; place-items: center; padding: 40px 0; }
 .agr-parties { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -775,3 +798,46 @@ a.cat-bar { text-decoration: none; }
 @media (max-width: 720px) {
   .agr-parties { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------------------- staff logins and access (Settings, admins) */
+.staff-list li { flex-wrap: wrap; }
+.staff-list li.staff-blocked { padding: 10px 12px; border-radius: 16px; background: var(--rose-soft); }
+.staff-list .tag { vertical-align: 1px; }
+.staff-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.staff-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.staff-actions { gap: 6px; }
+@media (max-width: 720px) { .staff-actions { width: 100%; padding-left: 52px; } }
+.acc-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.acc-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 14px;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.02); color: var(--ink); cursor: pointer; }
+.acc-preset:hover { background: rgba(255, 255, 255, 0.05); }
+.acc-preset.on { border-color: var(--accent); background: var(--accent-soft); }
+.acc-biz { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.acc-biz.on { border-color: color-mix(in srgb, var(--biz) 55%, transparent); }
+.acc-biz-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; }
+.acc-biz.on .acc-biz-head { background: color-mix(in srgb, var(--biz) 10%, transparent); }
+.acc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--biz); }
+.acc-scroll { overflow-x: auto; }
+.acc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.acc-table th, .acc-table td { padding: 8px 10px; border-top: 1px solid var(--line-2); text-align: center; white-space: nowrap; }
+.acc-table thead th { font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.acc-table th[scope="row"], .acc-table thead th:first-child { text-align: left; font-weight: 500; color: var(--ink); font-size: 13px; text-transform: none; letter-spacing: 0; }
+.acc-table tr.off th[scope="row"] { color: var(--muted); }
+.acc-table input[type="checkbox"], .acc-biz-head input { width: 18px; height: 18px; accent-color: var(--biz, var(--accent)); cursor: pointer; }
+.acc-na { color: var(--muted); opacity: 0.5; }
+
+/* ---------------------------------------------------------------- audit log */
+.audit-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.audit-list { list-style: none; margin: 0; padding: 0; }
+.audit-day { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 16px 0 6px; }
+.audit-row { display: grid; grid-template-columns: 56px 34px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.audit-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.audit-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.05); color: var(--ink-2); }
+.audit-ico.bad { background: var(--rose-soft); color: var(--rose); }
+.audit-ico.good { background: var(--lime-soft); color: var(--lime); }
+.audit-ico.warn { background: var(--amber-soft); color: var(--amber); }
+.audit-what { min-width: 0; }
+.audit-what b { font-weight: 600; }
+.audit-biz { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.audit-biz i { width: 8px; height: 8px; border-radius: 50%; background: var(--biz); }
+@media (max-width: 720px) { .audit-row { grid-template-columns: 46px 1fr; } .audit-ico { display: none; } .audit-biz { grid-column: 2; } }

@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, dateTime, digits, naira, nairaShort } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import {
   ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
@@ -41,7 +41,7 @@ export default function Properties() {
   return (
     <>
       <PageHeader title="Properties">
-        <button type="button" className="btn" onClick={() => setEstateForm({})}><Icon name="plus" size={18} />Add estate or building</button>
+        <Can page="properties" action="add"><button type="button" className="btn" onClick={() => setEstateForm({})}><Icon name="plus" size={18} />Add estate or building</button></Can>
         <button type="button" className="btn btn-primary" onClick={() => setUnitForm({})}><Icon name="building" size={18} />Add property</button>
       </PageHeader>
       <Loaded state={state} blocks={[110, 120, 420]}>
@@ -89,7 +89,7 @@ function PropertyBook({ data, onOpen, onEstate }) {
                 </span>
               </span>
             </button>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onEstate(e)} aria-label={`Edit ${e.name}`}><Icon name="edit" size={15} /></button>
+            <Can page="properties" action="edit"><button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onEstate(e)} aria-label={`Edit ${e.name}`}><Icon name="edit" size={15} /></button></Can>
           </div>
         ))}
       </div>
@@ -160,7 +160,7 @@ function UnitDialog({ id, onClose, onChanged, onEdit }) {
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/rentals?let=${u.id}`))}><Icon name="key" size={16} />Let to a tenant</button>
               ) : null}
               {u.sale ? <Link className="btn btn-sm" to={biz.to(`/sales?sale=${u.sale.id}`)}><Icon name="tag" size={16} />Open sale {u.sale.invoice_no}</Link> : null}
-              <button type="button" className="btn btn-sm" onClick={() => onEdit(u)}><Icon name="edit" size={16} />Edit</button>
+              <Can page="properties" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(u)}><Icon name="edit" size={16} />Edit</button></Can>
             </div>
 
             <div className="money-grid">
@@ -223,8 +223,8 @@ function UnitDialog({ id, onClose, onChanged, onEdit }) {
             </Section>
             {u.status !== "sold" && u.status !== "let" && !u.leases.length ? (
               <div className="dialog-section">
-                <ActionButton post={biz.api(`/units/${u.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove it"
-                  success="Property removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove property</ActionButton>
+                <Can page="properties" action="delete"><ActionButton post={biz.api(`/units/${u.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove it"
+                  success="Property removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove property</ActionButton></Can>
                 <span className="muted xsmall">For properties added by mistake.</span>
               </div>
             ) : null}

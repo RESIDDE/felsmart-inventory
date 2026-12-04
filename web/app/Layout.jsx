@@ -4,6 +4,7 @@ import Icon from "../shared/components/Icon.jsx";
 import BizMark from "./components/BizMark.jsx";
 import { Avatar } from "../shared/components/ui.jsx";
 import { api } from "../shared/lib/api.js";
+import { watchPrinting } from "../shared/lib/audit.js";
 import { initials } from "../shared/lib/format.js";
 import { rememberBusiness, useBiz } from "./business.jsx";
 import Dialog from "./components/Dialog.jsx";
@@ -55,7 +56,7 @@ export default function Layout({ children }) {
   const current = biz.nav.find((n) => n.to === page);
   const pageName = current ? current.short || current.label : page === "documents" ? "Document" : "";
   // Phones: Dashboard, the business's main page, Sales and Proforma in the bar; the rest under More.
-  const barKeys = [biz.nav[0].to, biz.nav[1].to, "sales", "proformas"];
+  const barKeys = [biz.nav[0]?.to, biz.nav[1]?.to, "sales", "proformas"];
   const barItems = biz.nav.filter((n) => barKeys.includes(n.to));
   const moreItems = biz.nav.filter((n) => !barKeys.includes(n.to));
 
@@ -72,6 +73,11 @@ export default function Layout({ children }) {
   }, [biz.key]);
 
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  // every print goes in the audit log; pages showing a document say which one (see setPrintSubject)
+  useEffect(() => watchPrinting(() => {
+    const [, business, page] = window.location.pathname.split("/");
+    return { business, what: `the ${page || "dashboard"} page` };
+  }), []);
 
   const navItem = (n, extra = "") => {
     const count = n.count ? badges[n.count] : 0;
@@ -113,7 +119,7 @@ export default function Layout({ children }) {
             <DateChip />
             <Link to={biz.to("/settings")} className="a-me" aria-label="Your account">
               <Avatar initials={initials(staff.name)} tone="ink" size={52} />
-              <span className="a-me-text"><b>{staff.name}</b><small>{staff.email}</small></span>
+              <span className="a-me-text"><b>{staff.name}</b><small>{staff.email || staff.username}</small></span>
             </Link>
           </div>
         </header>

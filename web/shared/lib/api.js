@@ -62,7 +62,7 @@ async function request(method, url, body) {
     data = null;
   }
   if (!res.ok) {
-    const isSignIn = url.endsWith("/login") || url.endsWith("/signup");
+    const isSignIn = url.endsWith("/login");
     if (res.status === 401 && !isSignIn) {
       keepToken(null);
       if (onSignedOut) onSignedOut();
@@ -76,7 +76,7 @@ async function request(method, url, body) {
     }
     throw new ApiError(message, res.status);
   }
-  if ((url === "/api/login" || url === "/api/signup") && data?.token) keepToken(data.token);
+  if (url === "/api/login" && data?.token) keepToken(data.token);
   if (url === "/api/logout") keepToken(null);
   return data;
 }

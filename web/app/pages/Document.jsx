@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import Icon from "../../shared/components/Icon.jsx";
 import { useToast } from "../../shared/components/Toast.jsx";
@@ -6,7 +6,8 @@ import { FormError, Spinner } from "../../shared/components/ui.jsx";
 import { api } from "../../shared/lib/api.js";
 import { dateTime } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, useCan } from "../business.jsx";
+import { auditEvent, setPrintSubject } from "../../shared/lib/audit.js";
 import { KIND_LABEL, Loaded, PageHeader, Toggle } from "../components/common.jsx";
 import DocumentPaper, { banksOn } from "../components/DocumentPaper.jsx";
 
@@ -22,20 +23,28 @@ export default function DocumentPage() {
   // the tab title becomes the PDF's file name when it's saved from the print window
   usePageTitle(doc ? `${KIND_LABEL[doc.kind]} ${doc.number} - ${doc.party}` : "Document", biz.name);
   const back = () => (location.key !== "default" ? navigate(-1) : navigate(biz.to("/archive")));
+  const can = useCan();
+  const page = doc?.kind === "proforma" ? "proformas" : "sales";
+  const canPrint = can(page, "print") || can("archive", "print");
+  // what a print of this page is, for the audit log
+  useEffect(() => doc ? setPrintSubject({ business: biz.key, what: `${KIND_LABEL[doc.kind].toLowerCase()} ${doc.number}`, ref_type: "document", ref_id: doc.id }) : undefined,
+    [doc?.id, doc?.number]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
       <PageHeader title={doc ? `${KIND_LABEL[doc.kind]} ${doc.number}` : "Document"}>
         <button type="button" className="btn" onClick={back}><Icon name="arrowLeft" size={18} />Back</button>
-        <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!doc}>
-          <Icon name="printer" size={18} />Print or save as PDF
-        </button>
+        {canPrint ? (
+          <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!doc}>
+            <Icon name="printer" size={18} />Print or save as PDF
+          </button>
+        ) : null}
       </PageHeader>
       <Loaded state={state} blocks={[900]}>
         {(d) => (
-          <div className="doc-page">
+          <div className={`doc-page${canPrint ? "" : " no-print"}`}>
             <MissingDetails doc={d} />
-            {d.kind === "receipt" ? <SharePanel doc={d} onDone={state.reload} /> : null}
+            {d.kind === "receipt" && can("sales", "send") ? <SharePanel doc={d} onDone={state.reload} /> : null}
             <DocumentPaper doc={d} signed={d.share?.signed ? d.share : null} />
           </div>
         )}
@@ -96,6 +105,7 @@ function SharePanel({ doc, onDone }) {
     try {
       await navigator.clipboard.writeText(link);
       toast.success("Link copied. Send it to the customer.");
+      auditEvent("copy_link", { business: biz.key, what: `receipt ${doc.number}`, ref_type: "document", ref_id: doc.id });
     } catch {
       setError("The browser wouldn't copy the link. Select it and copy it yourself.");
     }
@@ -143,6 +153,7 @@ function SharePanel({ doc, onDone }) {
         <input className="input sm mono" value={link} readOnly aria-label="Signing link" onFocus={(e) => e.target.select()} />
         <button type="button" className="btn btn-sm" onClick={copy}><Icon name="clipboard" size={16} />Copy</button>
         <a className="btn btn-sm" target="_blank" rel="noreferrer"
+          onClick={() => auditEvent("whatsapp", { business: biz.key, what: `receipt ${doc.number}${who ? ` to ${who}` : ""}`, ref_type: "document", ref_id: doc.id })}
           href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>
           <Icon name="phone" size={16} />WhatsApp
         </a>

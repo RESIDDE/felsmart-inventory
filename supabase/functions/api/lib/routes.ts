@@ -1,7 +1,7 @@
 // API route tables. Group routes live at /api/... (sign-in, staff); business routes at /api/<business>/..., written
 // here without the prefix: "/sales" answers /api/felsmart/sales, /api/sunny/sales and so on.
 
-import type { Db } from "./db.ts";
+import type { Db, Shared } from "./db.ts";
 import type { Business } from "./biz.ts";
 import type { Now } from "./util.ts";
 
@@ -22,6 +22,10 @@ export interface Ctx {
   client: string;
   arg(i: number): number;
   out: { token?: string | null };   // a new session token for the browser to keep (or null to forget it)
+  /** The signed-in person and what they may do (on PUBLIC routes: only once sign-in has found them). */
+  me: { id: number; name: string; is_admin: boolean; permissions: Record<string, Record<string, string[]>> } | null;
+  /** Extra lines for the audit log (most come from core.log, see db.ts). */
+  audit: Shared["events"];
 }
 
 type Handler = (c: Ctx) => Promise<any> | any;

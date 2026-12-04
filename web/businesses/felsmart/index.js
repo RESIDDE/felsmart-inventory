@@ -29,10 +29,10 @@ export default {
     { to: "vehicles", label: "Vehicles", icon: "car" },
     { to: "sources", label: "Sources", icon: "truck" },
     { to: "customers", label: "Customers", icon: "users" },
-    SALES, { to: "agreements", label: "Sale agreements", short: "Agreements", icon: "edit" }, PROFORMAS, EXPENSES, ARCHIVE, SETTINGS,
+    SALES, { to: "agreements", label: "Agreements", short: "Agreements", icon: "edit" }, PROFORMAS, EXPENSES, ARCHIVE, SETTINGS,
   ],
   pages: { vehicles: Vehicles, sources: Sources, customers: Customers, agreements: Agreements, "agreements/:id": Agreement },
-  // vehicle sale agreements, signed by the buyer and two witnesses (Felsmart only)
+  // agreements (Felsmart only): sale and payment, and transfer of ownership
   agreements: true,
   // what a sale line sells, and where to open one
   item: { one: "vehicle", many: "vehicles", page: "vehicles", param: "vehicle", icon: "car", pick: "Choose a vehicle from stock…",

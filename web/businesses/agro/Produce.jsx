@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, naira, nairaShort, units } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import { Choices, Loaded, MoneyInput, PageHeader, Tile, rowProps, useSave, Pager, usePager, Section } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
@@ -34,7 +34,7 @@ export default function Produce() {
   return (
     <>
       <PageHeader title="Produce">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add produce</button>
+        <Can page="produce" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add produce</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 360]}>
         {(data) => (
@@ -100,8 +100,8 @@ function ProduceDialog({ id, onClose, onChanged, onEdit }) {
             <div className="row wrap">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/sales?sell=${p.id}`))} disabled={p.qty <= 0}><Icon name="tag" size={16} />Sell</button>
               <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?quote=${p.id}`))}><Icon name="clipboard" size={16} />Proforma</button>
-              <button type="button" className="btn btn-sm" onClick={() => onEdit(p)}><Icon name="edit" size={16} />Change price</button>
-              <button type="button" className="btn btn-sm" onClick={() => setCounting(true)} disabled={counting}><Icon name="ban" size={16} />Record a loss</button>
+              <Can page="produce" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(p)}><Icon name="edit" size={16} />Change price</button></Can>
+              <Can page="produce" action="edit"><button type="button" className="btn btn-sm" onClick={() => setCounting(true)} disabled={counting}><Icon name="ban" size={16} />Record a loss</button></Can>
             </div>
             {counting ? <LossForm item={p} onCancel={() => setCounting(false)} onDone={() => { setCounting(false); changed(); }} /> : null}
             <Section label="In and out of the store">

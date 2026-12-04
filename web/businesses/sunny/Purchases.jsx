@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import {
   Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
@@ -35,7 +35,7 @@ export default function Purchases() {
   return (
     <>
       <PageHeader title="Purchases">
-        <button type="button" className="btn" onClick={() => setSupplier({})}><Icon name="plus" size={18} />Add supplier</button>
+        <Can page="purchases" action="add"><button type="button" className="btn" onClick={() => setSupplier({})}><Icon name="plus" size={18} />Add supplier</button></Can>
         <button type="button" className="btn btn-primary" onClick={() => setBuying(true)}><Icon name="truck" size={18} />Record purchase</button>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>
@@ -244,8 +244,8 @@ function PurchaseDialog({ purchase: p, methods, onClose, onChanged }) {
       ) : null}
       {p.status === "void" ? <div className="void-note"><Icon name="ban" size={18} /><span>Voided: {p.void_reason}</span></div> : (
         <div className="row wrap">
-          {p.owed ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("pay")} disabled={mode === "pay"}><Icon name="banknote" size={16} />Pay supplier</button> : null}
-          <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}><Icon name="ban" size={16} />Void purchase</button>
+          {p.owed ? <Can page="purchases" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={() => setMode("pay")} disabled={mode === "pay"}><Icon name="banknote" size={16} />Pay supplier</button></Can> : null}
+          <Can page="purchases" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}><Icon name="ban" size={16} />Void purchase</button></Can>
         </div>
       )}
       {mode === "pay" ? (

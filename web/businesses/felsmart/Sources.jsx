@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { Avatar, EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, initials, naira, nairaShort } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import { ActionButton, Choices, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, PagedList } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 
@@ -28,7 +28,7 @@ export default function Sources() {
   return (
     <>
       <PageHeader title="Sources">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add source</button>
+        <Can page="sources" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add source</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 420]}>{(data) => <SourceBook data={data} onOpen={setOpenId} />}</Loaded>
       {openId ? <SourceDialog id={openId} onClose={() => setOpenId(null)} onChanged={state.reload} onEdit={(s) => { setOpenId(null); setForm(s); }} /> : null}
@@ -114,8 +114,8 @@ function SourceDialog({ id, onClose, onChanged, onEdit }) {
                 <span className="muted small">{[s.source_no, s.country, s.contact_person && `contact: ${s.contact_person}`].filter(Boolean).join(" · ")}</span>
               </div>
               <div className="row wrap">
-                <Link className="btn btn-primary btn-sm" to={biz.to(`/vehicles?add=1&source=${s.id}`)}><Icon name="plus" size={16} />Add a vehicle from them</Link>
-                <button type="button" className="btn btn-sm" onClick={() => onEdit(s)}><Icon name="edit" size={16} />Edit</button>
+                <Can page="vehicles" action="add"><Link className="btn btn-primary btn-sm" to={biz.to(`/vehicles?add=1&source=${s.id}`)}><Icon name="plus" size={16} />Add a vehicle from them</Link></Can>
+                <Can page="sources" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(s)}><Icon name="edit" size={16} />Edit</button></Can>
               </div>
               <div className="money-grid">
                 <div><span>Vehicles</span><b className="num">{s.vehicles}</b></div>
@@ -152,8 +152,8 @@ function SourceDialog({ id, onClose, onChanged, onEdit }) {
               </div>
               {!s.vehicles ? (
                 <div className="dialog-section">
-                  <ActionButton post={biz.api(`/sources/${s.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove"
-                    success="Source removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove source</ActionButton>
+                  <Can page="sources" action="delete"><ActionButton post={biz.api(`/sources/${s.id}/delete`)} className="btn btn-sm btn-danger-outline" confirm="Yes, remove"
+                    success="Source removed." onDone={() => { onChanged(); onClose(); }}><Icon name="trash" size={16} />Remove source</ActionButton></Can>
                 </div>
               ) : null}
             </>

@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, digits, naira, nairaShort, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import {
   ActionButton, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
@@ -42,7 +42,7 @@ export default function Products() {
   return (
     <>
       <PageHeader title="Products">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add product</button>
+        <Can page="products" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add product</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>{(data) => <ProductList data={data} onOpen={setOpenId} />}</Loaded>
       {form && state.data ? (
@@ -154,7 +154,7 @@ function ProductDetail({ id, onClose, onChanged, onEdit }) {
                   <Link className="btn btn-sm" to={biz.to(`/purchases?buy=1&product=${p.id}`)}><Icon name="truck" size={16} />Restock</Link>
                 </>
               ) : null}
-              <button type="button" className="btn btn-sm" onClick={() => onEdit(p)}><Icon name="edit" size={16} />Edit</button>
+              <Can page="products" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(p)}><Icon name="edit" size={16} />Edit</button></Can>
               <button type="button" className="btn btn-sm" onClick={() => setCounting(true)} disabled={counting}><Icon name="refresh" size={16} />Count stock</button>
             </div>
 
@@ -195,10 +195,10 @@ function ProductDetail({ id, onClose, onChanged, onEdit }) {
             ) : null}
 
             <div className="dialog-section">
-              <ActionButton post={biz.api(`/products/${p.id}/active`)} body={{ active: !p.active }} className={`btn btn-sm${p.active ? " btn-danger-outline" : ""}`}
+              <Can page="products" action="edit"><ActionButton post={biz.api(`/products/${p.id}/active`)} body={{ active: !p.active }} className={`btn btn-sm${p.active ? " btn-danger-outline" : ""}`}
                 confirm={p.active ? "Yes, stop selling it" : undefined} success={p.active ? "Product taken off sale." : "Product back on sale."} onDone={changed}>
                 {p.active ? <><Icon name="ban" size={16} />Stop selling</> : <><Icon name="refresh" size={16} />Sell again</>}
-              </ActionButton>
+              </ActionButton></Can>
               <span className="muted xsmall">Products that have been sold stay on record. Stopping hides it from new sales.</span>
             </div>
           </>

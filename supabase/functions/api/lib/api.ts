@@ -17,7 +17,8 @@ import * as sales from "./sales.ts";
 import * as receipts from "./receipts.ts";
 import { overview } from "./dashboard.ts";
 import * as auth from "./auth.ts";
-import { day, get, Now } from "./util.ts";
+import * as access from "./access.ts";
+import { day, get, Now, ts } from "./util.ts";
 import { felsmart } from "./biz/felsmart.ts";
 import { sunny } from "./biz/sunny.ts";
 import { agro } from "./biz/agro.ts";
@@ -29,8 +30,7 @@ const CORE_TABLES = ["activity", "receipt_shares", "documents", "expenses", "exp
   "sale_items", "sales", "customers", "counters"];
 const MAX_BODY = 600_000;   // a logo upload is the largest thing staff send
 
-// The sample account the ERP started with. Its password is published (README), so once sign-in needs a password it
-// can't be used with it: create your own account (the first one is approved at once), then remove this one.
+// The sample account the ERP started with. Its password is published (README), so it can't be used to sign in.
 const DEMO_ADMIN_EMAIL = "admin@felsmart.com";
 const DEMO_ADMIN_PASSWORD = "felsmart2026";
 
@@ -62,70 +62,101 @@ const isDemo = async (con: Db) => (await core.getSetting(con, "demo")) === "1";
 
 let OPTIONS: Options = { openSignin: false, allowOrigins: "*" };
 
-/** Whether anyone can sign in with a password of their own: an approved account other than the sample one on its published password. */
-async function hasRealAccount(group: Db) {
-  const n = await group.scalar("SELECT COUNT(*) FROM staff WHERE status = 'active' AND email <> ?", DEMO_ADMIN_EMAIL);
-  if (Number(n) > 0) return true;
-  const sample = await group.one("SELECT password_hash FROM staff WHERE email = ? AND status = 'active'", DEMO_ADMIN_EMAIL);
-  return !!sample && !(await auth.checkSecret(DEMO_ADMIN_PASSWORD, sample.password_hash));
-}
-
-// What the sign-in page needs to know: whether sign-in is open (no password), and whether the next new account is the first.
-GROUP.get("/api/demo-account", async (c) => {
-  const first = !(await hasRealAccount(c.group));
-  return { open: OPTIONS.openSignin, first, enabled: false, email: null, password: null };
-}, PUBLIC);
+// What the sign-in page needs to know: whether sign-in is open (no password). Only an admin makes accounts.
+GROUP.get("/api/demo-account", () => ({ open: OPTIONS.openSignin, enabled: false, email: null, password: null }), PUBLIC);
 
 async function startSession(c: Ctx, staffId: number) {
   const token = await auth.createSession(c.group, staffId, c.now);
-  const name = (await c.group.one("SELECT name FROM staff WHERE id = ?", staffId))!.name;
-  await core.log(c.group, c.now, "staff.signin", `${name} signed in`, null, null, name);
+  c.me = await auth.me(c.group, staffId);
+  const name = c.me!.name;
+  await core.log(c.group, c.now, "staff.signin", `${name} signed in`, "staff", staffId, name);
   c.out.token = token;
   return token;
 }
 
 GROUP.post("/api/login", async (c) => {
   let staffId: number;
-  if (OPTIONS.openSignin && !String(get(c.body, "email") || "").trim()) {
+  const login = String(get(c.body, "login") || get(c.body, "email") || "").trim().toLowerCase();
+  if (OPTIONS.openSignin && !login) {
     // open sign-in: the first approved account
-    staffId = await c.group.scalar("SELECT id FROM staff WHERE status = 'active' ORDER BY id LIMIT 1");
+    staffId = await c.group.scalar("SELECT id FROM staff WHERE status = 'active' AND NOT blocked ORDER BY is_admin DESC, id LIMIT 1");
     if (!staffId) throw new AppError("There are no staff accounts yet.", 401);
   } else {
-    const email = String(get(c.body, "email") || "").trim().toLowerCase();
-    if (!OPTIONS.openSignin && email === DEMO_ADMIN_EMAIL && String(get(c.body, "password") || "") === DEMO_ADMIN_PASSWORD) {
-      throw new AppError("The sample account's password is public, so it can't be used. Create your own account instead.", 403);
+    if (!OPTIONS.openSignin && login === DEMO_ADMIN_EMAIL && String(get(c.body, "password") || "") === DEMO_ADMIN_PASSWORD) {
+      throw new AppError("The sample account's password is public, so it can't be used. Ask the admin for your login.", 403);
     }
-    staffId = await auth.staffLogin(c.group, email, get(c.body, "password"), c.client);
+    staffId = await auth.staffLogin(c.group, login, get(c.body, "password"), c.client);
   }
   return { ok: true, token: await startSession(c, staffId) };
 }, PUBLIC);
 
-// Create an account on the sign-in page: no email is sent. It waits for approval, unless it's the first real one.
-GROUP.post("/api/signup", async (c) => {
-  const first = !(await hasRealAccount(c.group));
-  const made = await auth.signUp(c.group, c.now, c.body, c.client, first);
-  if (!made.approved) return { ok: true, approved: false };
-  return { ok: true, approved: true, token: await startSession(c, made.id) };
-}, PUBLIC);
-
 GROUP.post("/api/logout", async (c) => {
+  const id = await auth.sessionUser(c.group, c.token, c.now);
+  if (id) {
+    c.me = await auth.me(c.group, id);
+    await core.log(c.group, c.now, "staff.signout", `${c.me!.name} signed out`, "staff", id, c.me!.name);
+  }
   await auth.endSession(c.group, c.token);
   c.out.token = null;
   return { ok: true };
 }, PUBLIC);
 
-GROUP.get("/api/me", async (c) => {
-  const row = (await c.group.one("SELECT id, name, email FROM staff WHERE id = ?", c.userId))!;
-  return {
-    id: row.id, name: row.name, email: row.email,
-    businesses: Object.entries(core.BUSINESSES).map(([key, v]) => ({ key, ...v })),
-  };
+GROUP.get("/api/me", (c) => {
+  const me = c.me!;
+  // only the businesses they may open (an admin: all of them)
+  const businesses = Object.entries(core.BUSINESSES).filter(([key]) => me.is_admin || me.permissions[key]).map(([key, v]) => ({ key, ...v }));
+  return { ...me, businesses };
 });
 
+// Everyone signed in: their own password, and telling the audit log what happened in the browser (print, download…)
+const SELF = new Set(["/api/me", "/api/logout", "/api/account/password", "/api/audit/event"]);
+GROUP.post("/api/account/password", (c) => auth.changePassword(c.group, c.now, c.userId!, c.body, c.token));
+
+const CLIENT_EVENTS: Record<string, string> = {
+  print: "Printed", download: "Downloaded", copy_link: "Copied the signing link of", whatsapp: "Sent on WhatsApp the signing link of",
+  share: "Shared",
+};
+GROUP.post("/api/audit/event", async (c) => {
+  const kind = String(get(c.body, "kind") || "");
+  if (!CLIENT_EVENTS[kind]) throw new AppError("Unknown event.");
+  const what = String(get(c.body, "what") || "a page").replace(/\s+/g, " ").trim().slice(0, 160);
+  const biz = String(get(c.body, "business") || "");
+  const refType = String(get(c.body, "ref_type") || "").slice(0, 30) || null;
+  const refId = parseInt(String(get(c.body, "ref_id") || ""), 10) || null;
+  c.audit.push({ schema: BIZ[biz] ? biz : GROUP_SCHEMA, actor: c.me!.name, action: `client.${kind}`,
+    summary: `${CLIENT_EVENTS[kind]} ${what}`, refType, refId });
+  return { ok: true };
+});
+
+// Admins only (see the check in makeHandler): staff logins and the audit log
+GROUP.get("/api/staff", async (c) => ({ staff: await auth.staffList(c.group), ...auth.accessOptions() }));
 GROUP.post("/api/staff", (c) => auth.addStaff(c.group, c.now, c.body));
+GROUP.post("/api/staff/(\\d+)", (c) => auth.updateStaff(c.group, c.now, c.arg(1), c.body, c.userId!));
+GROUP.post("/api/staff/(\\d+)/password", (c) => auth.resetPassword(c.group, c.now, c.arg(1), c.body));
+GROUP.post("/api/staff/(\\d+)/block", (c) => auth.setBlocked(c.group, c.now, c.arg(1), c.body, c.userId!));
 GROUP.post("/api/staff/(\\d+)/approve", (c) => auth.approveStaff(c.group, c.now, c.arg(1)));
 GROUP.post("/api/staff/(\\d+)/delete", (c) => auth.removeStaff(c.group, c.now, c.arg(1), c.userId));
-GROUP.post("/api/account/password", (c) => auth.changePassword(c.group, c.now, c.userId!, c.body, c.token));
+
+GROUP.get("/api/audit", async (c) => {
+  const where: string[] = [];
+  const args: any[] = [];
+  const q = c.query;
+  if (q.staff) { where.push(q.staff === "public" ? "staff_id IS NULL" : "staff_id = ?"); if (q.staff !== "public") args.push(parseInt(q.staff, 10) || 0); }
+  if (q.business) { where.push(q.business === "group" ? "business IS NULL" : "business = ?"); if (q.business !== "group") args.push(q.business); }
+  if (q.action) { where.push("action LIKE ?"); args.push(q.action.replace(/[%_]/g, "") + "%"); }
+  if (q.from) { where.push("at >= ?"); args.push(q.from); }
+  if (q.to) { where.push("at < ?"); args.push(q.to + " 99"); }
+  if (q.q) { where.push("(summary ILIKE ? OR staff_name ILIKE ?)"); const t = `%${q.q.replace(/[%_]/g, "")}%`; args.push(t, t); }
+  const before = parseInt(q.before || "", 10);
+  if (before) { where.push("id < ?"); args.push(before); }
+  const limit = 200;
+  const rows = await c.group.rows(`SELECT id, at, staff_id, staff_name, business, action, summary, ref_type, ref_id, client FROM audit
+    ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT ${limit + 1}`, ...args);
+  return {
+    rows: rows.slice(0, limit), more: rows.length > limit,
+    staff: await c.group.rows("SELECT id, name, username FROM staff ORDER BY lower(name)"),
+  };
+});
 
 // ---------------------------------------------------------------- every business
 
@@ -187,7 +218,7 @@ SHARED.post(`/public/receipts/${receipts.TOKEN}/sign`, (c) => receipts.sign(c.co
 SHARED.get("/settings", async (c) => ({
   company: await core.company(c.con), bank_accounts: await core.bankAccounts(c.con),
   doc_kinds: core.DOC_KINDS, documents: await core.documentSettings(c.con),
-  categories: await core.categories(c.con), logo: await core.logo(c.con), staff: await auth.staffList(c.group),
+  categories: await core.categories(c.con), logo: await core.logo(c.con),
   demo: await isDemo(c.con),
 }));
 SHARED.post("/settings/company", (c) => core.updateCompany(c.con, c.now, c.body));
@@ -204,6 +235,55 @@ SHARED.post("/clear-demo", async (c) => {
   await core.log(c.con, c.now, "demo.cleared", "Cleared the sample data. Ready for real records.");
   return { ok: true };
 });
+
+// ---------------------------------------------------------------- the audit log
+
+const DOC_KINDS: Record<string, string> = { invoice: "invoice", receipt: "receipt", proforma: "proforma" };
+const VIEW_AGAIN_MS = 10 * 60 * 1000;   // pages poll: one "opened" line per person and document every 10 minutes
+
+/** Write what this request did into felsmart_group.audit, with who did it. Runs inside the request's transaction. */
+async function recordAudit(c: Ctx, method: string, path: string, result: any, need: access.Need) {
+  if (result instanceof Reply) return;
+  const lines = [...c.audit];
+  const biz = c.key;
+  // opening a document or an agreement (not lists: those aren't logged)
+  if (method === "GET" && c.me && biz && result && typeof result === "object") {
+    let ref: [string, number, string] | null = null;
+    if (/^\/api\/\w+\/documents\/\d+$/.test(path)) ref = ["document", result.id, `${DOC_KINDS[result.kind] || result.kind} ${result.number}`];
+    if (/^\/api\/\w+\/agreements\/\d+$/.test(path)) ref = ["agreement", result.id, `agreement ${result.agreement_no}`];
+    if (ref) {
+      const since = ts(new Now(new Date(c.now.d.getTime() - VIEW_AGAIN_MS)));
+      const seen = await c.group.one(`SELECT 1 FROM audit WHERE staff_id = ? AND action = 'document.opened' AND business = ? AND ref_type = ?
+        AND ref_id = ? AND at > ?`, c.me.id, biz, ref[0], ref[1], since);
+      if (!seen) lines.push({ schema: biz, actor: c.me.name, action: "document.opened", summary: `Opened ${ref[2]}`, refType: ref[0], refId: ref[1] });
+    }
+  }
+  // a change by staff that the code didn't describe: still recorded
+  if (method === "POST" && c.me && !lines.length && !SELF.has(path)) {
+    const page = need && need !== "any" ? (Array.isArray(need.page) ? need.page[0] : need.page) : "the ERP";
+    lines.push({ schema: biz || GROUP_SCHEMA, actor: c.me.name, action: "change.other", summary: `Saved a change on ${page} (${path})`,
+      refType: null, refId: null });
+  }
+  for (const e of lines) {
+    // a signed-in person is named from their account; someone signing a link, by the name they signed with
+    const staffId = c.me && e.actor === c.me.name ? c.me.id : null;
+    await c.group.run(`INSERT INTO audit (at, staff_id, staff_name, business, action, summary, ref_type, ref_id, client)
+      VALUES (?,?,?,?,?,?,?,?,?)`, ts(c.now), staffId, e.actor, e.schema === GROUP_SCHEMA ? null : e.schema, e.action,
+      e.summary.slice(0, 500), e.refType, e.refId, c.client);
+  }
+}
+
+/** A sign-in that didn't work: its own transaction, since the request's was rolled back. Never the password. */
+async function failedSignin(sql: any, body: any, client: string, why: string) {
+  const login = String(get(body, "login") || get(body, "email") || "").trim().toLowerCase().slice(0, 120) || "(nothing typed)";
+  await sql.begin(async (tx: any) => {
+    const group = new Db(makeShared(tx), GROUP_SCHEMA);
+    const who = await group.one("SELECT id, name FROM staff WHERE username = ? OR email = ? ORDER BY id LIMIT 1", login, login);
+    await group.run(`INSERT INTO audit (at, staff_id, staff_name, business, action, summary, ref_type, ref_id, client)
+      VALUES (?,?,?,?,?,?,?,?,?)`, ts(new Now()), who ? who.id : null, who ? who.name : login, null, "staff.signin_failed",
+      `Failed sign-in as "${login}": ${why}`.slice(0, 500), "staff", who ? who.id : null, client);
+  });
+}
 
 // ---------------------------------------------------------------- HTTP
 
@@ -272,6 +352,7 @@ export function makeHandler(sql: any, options: Partial<Options> = {}) {
     if (!found) return json(404, { error: "Not found." });
     const token = req.headers.get("x-erp-session") || null;
     const client = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+    const need = found.key ? access.need(found.key, req.method, path.slice(("/api/" + found.key).length)) : null;
 
     try {
       const result = await sql.begin(async (tx: any) => {
@@ -284,27 +365,39 @@ export function makeHandler(sql: any, options: Partial<Options> = {}) {
         const con = new Db(shared, found.key || GROUP_SCHEMA);
         const now = new Now();
         let userId: number | null = null;
+        let me: Ctx["me"] = null;
         let actor = "System";
         if (found.who !== PUBLIC) {
           userId = await auth.sessionUser(group, token, now);
           if (!userId) return new Reply(401, { error: "Please sign in." });
-          actor = await group.scalar("SELECT name FROM staff WHERE id = ?", userId);
+          me = await auth.me(group, userId);
+          actor = me!.name;
+          // what they may do: admins everything; others what the admin gave them
+          if (!me!.is_admin) {
+            const ok = found.key ? access.allowed(me!.permissions, found.key, need!) : SELF.has(path);
+            if (!ok) return new Reply(403, { error: access.refusal(found.key ? need! : null) });
+          }
         }
         group.actor = actor;
         con.actor = actor;
         const ctx: Ctx = {
           con, group, biz: found.key ? BIZ[found.key] : (null as any), key: found.key, now, match: found.match, body, query,
-          userId, token, client, out: {},
+          userId, token, client, out: {}, me, audit: shared.events,
           arg(i: number) {
             return parseInt(found.match[i], 10);
           },
         };
-        return await found.fn(ctx);
+        const result = await found.fn(ctx);
+        await recordAudit(ctx, req.method, path, result, need);
+        return result;
       });
       if (result instanceof Reply) return json(result.status, result.payload);
       return json(200, result);
     } catch (e) {
-      if (e instanceof AppError) return json(e.status, { error: e.message });
+      if (e instanceof AppError) {
+        if (path === "/api/login") await failedSignin(sql, body, client, e.message).catch((x) => console.error("audit:", x));
+        return json(e.status, { error: e.message });
+      }
       console.error("Error:", e);
       return json(500, { error: "Something went wrong on the server." });
     }

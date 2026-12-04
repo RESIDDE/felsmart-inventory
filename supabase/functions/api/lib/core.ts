@@ -32,6 +32,7 @@ export async function log(con: Db, at: Now, action: string, summary: string, ref
   refId: number | null = null, actor: string | null = null) {
   await con.run("INSERT INTO activity (at, actor, action, summary, ref_type, ref_id) VALUES (?,?,?,?,?,?)",
     ts(at), actor || con.actor, action, summary, refType, refId);
+  con.shared.events.push({ schema: con.schema, actor: actor || con.actor, action, summary, refType, refId });
 }
 
 export { naira };

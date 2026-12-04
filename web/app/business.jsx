@@ -1,8 +1,22 @@
 // The business being viewed (Felsmart, FEL Sunny, FEL Agro or FEL Properties) and helpers for its addresses.
 // Shared pages (Sales, Proforma, Expenses, Archive, Settings) read it with useBiz() and work for any business.
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
+import { canDo, useStaff } from "./session.jsx";
 
 const BizContext = createContext(null);
+
+/** Shows its children only to someone allowed to do `action` on `page` (the server refuses it anyway). */
+export function Can({ page, action = "view", children }) {
+  const can = useCan();
+  return can(page, action) ? children : null;
+}
+
+/** can(page, action) for the business on screen: see canDo in session.jsx. */
+export function useCan() {
+  const staff = useStaff();
+  const biz = useContext(BizContext);
+  return useCallback((page, action = "view") => canDo(staff, biz?.key, page, action), [staff, biz?.key]);
+}
 
 export function BizProvider({ biz, children }) {
   const value = useMemo(() => ({

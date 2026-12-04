@@ -46,7 +46,23 @@ export function StaffSession({ children }) {
   return <StaffContext.Provider value={{ ...state.staff, version, refresh, signOut }}>{children}</StaffContext.Provider>;
 }
 
-/** The signed-in staff member: { id, name, email, businesses, version, refresh, signOut } */
+/**
+ * Whether someone may do `action` (view, add, edit, delete, print, send) on a page of a business. Admins may do
+ * everything. The server checks the same rules on every request; this only hides what they can't use.
+ * `page` may be a list: any one of them will do.
+ */
+export function canDo(staff, biz, page, action = "view") {
+  if (!staff) return false;
+  // an API from before staff access existed doesn't say: everyone signed in could do everything there
+  if (staff.is_admin || staff.is_admin === undefined) return true;
+  const pages = Array.isArray(page) ? page : [page];
+  return pages.some((p) => !!staff.permissions?.[biz]?.[p]?.includes(action));
+}
+
+/** Pages anyone signed in may open, whatever their access: their own account is in Settings. */
+export const ALWAYS = ["settings"];
+
+/** The signed-in staff member: { id, name, email, username, is_admin, permissions, businesses, version, refresh, signOut } */
 export function useStaff() {
   return useContext(StaffContext);
 }

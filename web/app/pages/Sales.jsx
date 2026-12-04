@@ -4,7 +4,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, ProgressBar, Spinner } from "../../shared/components/ui.jsx";
 import { date, daysFromToday, naira, nairaShort, plural, today, units } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, Can } from "../business.jsx";
 import {
   Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager, Section,
 } from "../components/common.jsx";
@@ -50,9 +50,9 @@ export default function Sales() {
   return (
     <>
       <PageHeader title="Sales">
-        <button type="button" className="btn btn-primary" onClick={() => setSelling({ itemIds: [] })}>
+        <Can page="sales" action="add"><button type="button" className="btn btn-primary" onClick={() => setSelling({ itemIds: [] })}>
           <Icon name="plus" size={18} />New sale
-        </button>
+        </button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>
         {(data) => <SalesBody data={data} onOpen={setOpenId} onNew={() => setSelling({ itemIds: [] })} filter={show} setFilter={setShow} />}
@@ -150,7 +150,7 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
           ) : (
             <div className="stack" style={{ alignItems: "center", paddingBottom: 28 }}>
               <EmptyState icon="tag" title="No sales yet">Record a sale to issue its invoice. Payments get their own receipts.</EmptyState>
-              <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={16} />New sale</button>
+              <Can page="sales" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={16} />New sale</button></Can>
             </div>
           )
         ) : receiptRows.length ? (
@@ -218,7 +218,7 @@ function NewSale({ itemIds, customerId, onClose, onDone }) {
             note: `${naira(result.receipt.amount)} received · ${result.sale.balance ? `balance ${naira(result.sale.balance)}` : "paid in full"}` },
         ]}>
           {biz.agreements ? (
-            <Link className="btn" to={biz.to(`/agreements?sale=${result.sale.id}`)}><Icon name="edit" size={18} />Make sale agreement</Link>
+            <Can page="agreements" action="add"><Link className="btn" to={biz.to(`/agreements?sale=${result.sale.id}`)}><Icon name="edit" size={18} />Make sale agreement</Link></Can>
           ) : null}
           <button type="button" className="btn btn-dark" onClick={onClose}>Done</button>
         </IssuedNotice>
@@ -339,19 +339,19 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
 
       <div className="row wrap">
         {active && s.balance > 0 ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("pay"); setIssued(null); }} disabled={mode === "pay"}>
+          <Can page="sales" action="add"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("pay"); setIssued(null); }} disabled={mode === "pay"}>
             <Icon name="banknote" size={16} />Record payment
-          </button>
+          </button></Can>
         ) : null}
         <Link className="btn btn-sm" to={biz.to(`/documents/${s.document_id}`)}><Icon name="printer" size={16} />Invoice</Link>
         {/* Felsmart: a vehicle sale agreement for the buyer and witnesses to sign */}
         {biz.agreements && active && s.items.some((x) => x.item_id) ? (
-          <Link className="btn btn-sm" to={biz.to(`/agreements?sale=${s.id}`)}><Icon name="edit" size={16} />Sale agreement</Link>
+          <Can page="agreements" action="add"><Link className="btn btn-sm" to={biz.to(`/agreements?sale=${s.id}`)}><Icon name="edit" size={16} />Sale agreement</Link></Can>
         ) : null}
         {active ? (
-          <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}>
+          <Can page="sales" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode("void")} disabled={mode === "void"}>
             <Icon name="ban" size={16} />Void {s.kind === "rent" ? "bill" : "sale"}
-          </button>
+          </button></Can>
         ) : null}
       </div>
 
@@ -384,10 +384,10 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
                 <b className="num small">{naira(p.amount)}</b>
                 <StatusChip state={p.status} />
                 {p.status === "active" && active ? (
-                  <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode({ voidPayment: p.id })}
+                  <Can page="sales" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode({ voidPayment: p.id })}
                     aria-label={`Void receipt ${p.receipt_no}`}>
                     <Icon name="ban" size={14} />Void receipt
-                  </button>
+                  </button></Can>
                 ) : null}
               </li>
             ))}

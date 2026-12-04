@@ -7,7 +7,7 @@ import { Gauge, SquareColumns, TrendLines, Waves } from "../../shared/components
 import Icon from "../../shared/components/Icon.jsx";
 import { date, naira, nairaShort, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, Can } from "../business.jsx";
 import { Loaded, PageHeader, StatusChip } from "../components/common.jsx";
 import { useStaff } from "../session.jsx";
 
@@ -34,7 +34,7 @@ export default function Dashboard() {
     <>
       <PageHeader title="Dashboard">
         <Link className="btn" to={biz.to("/proformas?new=1")}><Icon name="clipboard" size={18} />New proforma</Link>
-        <Link className="btn btn-primary" to={biz.to("/sales?new=1")}><Icon name="plus" size={18} />New sale</Link>
+        <Can page="sales" action="add"><Link className="btn btn-primary" to={biz.to("/sales?new=1")}><Icon name="plus" size={18} />New sale</Link></Can>
       </PageHeader>
       <Loaded state={state} blocks={[130, 360, 320]}>
         {(d) => (

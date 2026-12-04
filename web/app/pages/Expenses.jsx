@@ -7,7 +7,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, monthLabel, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../business.jsx";
+import { useBiz, Can } from "../business.jsx";
 import { ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, Tile, rowProps, useSave, Pager, usePager, Panel } from "../components/common.jsx";
 import Dialog from "../components/Dialog.jsx";
 
@@ -45,7 +45,7 @@ export default function Expenses() {
   return (
     <>
       <PageHeader title="Company expenses">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Record expenses</button>
+        <Can page="expenses" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Record expenses</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>
         {(data) => <ExpenseBook data={data} onEdit={setForm} />}
@@ -354,10 +354,10 @@ function EntryForm({ entry, start, data, onClose, onSaved }) {
             </span>
             <div className="row wrap">
               {entry ? (
-                <ActionButton post={biz.api(`/expense-entries/${entry.key}/delete`)} className="btn btn-sm btn-danger-outline"
+                <Can page="expenses" action="delete"><ActionButton post={biz.api(`/expense-entries/${entry.key}/delete`)} className="btn btn-sm btn-danger-outline"
                   confirm={entry.lines.length > 1 ? `Yes, delete all ${entry.lines.length}` : "Yes, delete it"} success="Deleted." onDone={onSaved}>
                   <Icon name="trash" size={16} />Delete
-                </ActionButton>
+                </ActionButton></Can>
               ) : null}
               <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
               <button className="btn btn-primary" type="submit" disabled={busy || !n}>

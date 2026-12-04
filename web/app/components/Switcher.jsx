@@ -6,15 +6,19 @@ import Icon from "../../shared/components/Icon.jsx";
 import BizMark from "./BizMark.jsx";
 import { rememberBusiness, useBiz } from "../business.jsx";
 import Dialog from "./Dialog.jsx";
+import { canDo, useStaff } from "../session.jsx";
 
 export default function Switcher({ onClose }) {
   const biz = useBiz();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const page = pathname.split("/")[2] || "";
+  const staff = useStaff();
+  // only the businesses this person was given
+  const list = BUSINESS_LIST.filter((b) => staff.businesses.some((x) => x.key === b.key));
 
   function go(target) {
-    const same = target.nav.some((n) => n.to === page) ? page : target.nav[0].to;
+    const same = target.nav.some((n) => n.to === page) && canDo(staff, target.key, page) ? page : "";
     rememberBusiness(target.key);
     onClose();
     navigate(`/${target.key}/${same}`);
@@ -24,7 +28,7 @@ export default function Switcher({ onClose }) {
     <Dialog title="Switch business" onClose={onClose} width={560}>
       <p className="muted small" style={{ marginTop: -8 }}>The Felsmart group. Each business keeps its own stock, sales, documents and settings.</p>
       <ul className="switch-list">
-        {BUSINESS_LIST.map((b) => {
+        {list.map((b) => {
           const here = b.key === biz.key;
           return (
             <li key={b.key}>

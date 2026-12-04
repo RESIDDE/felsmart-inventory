@@ -16,9 +16,11 @@ export class AppError extends Error {
 
 type Row = Record<string, any>;
 
-interface Shared {
+export interface Shared {
   tx: any;              // postgres.js transaction
   schema: string | null; // the search_path in force
+  /** What this request logged (core.log), in every schema: it goes into the group's audit log when the request succeeds. */
+  events: { schema: string; actor: string; action: string; summary: string; refType: string | null; refId: number | null }[];
 }
 
 const placeholders = (sql: string) => {
@@ -82,7 +84,7 @@ export class Db {
 }
 
 export function makeShared(tx: any): Shared {
-  return { tx, schema: null };
+  return { tx, schema: null, events: [] };
 }
 
 /** The next document or stock number, e.g. INV-0042. Numbers are never reused, even after a void. */

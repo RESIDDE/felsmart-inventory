@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, dateTime, digits, naira, nairaShort, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import {
   ActionButton, Choices, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
@@ -59,7 +59,7 @@ export default function Vehicles() {
   return (
     <>
       <PageHeader title="Vehicles">
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add vehicle</button>
+        <Can page="vehicles" action="add"><button type="button" className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={18} />Add vehicle</button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 90, 460]}>
         {(data) => (
@@ -257,7 +257,7 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
                 <>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/sales?sell=${v.id}`))}><Icon name="tag" size={16} />Sell</button>
                   <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?quote=${v.id}`))}><Icon name="clipboard" size={16} />Proforma</button>
-                  <button type="button" className="btn btn-sm" onClick={() => onEdit(v)}><Icon name="edit" size={16} />Edit</button>
+                  <Can page="vehicles" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(v)}><Icon name="edit" size={16} />Edit</button></Can>
                   <ActionButton post={biz.api(`/vehicles/${v.id}/status`)} body={{ status: v.status === "reserved" ? "available" : "reserved" }}
                     success={v.status === "reserved" ? "Marked available." : "Marked reserved."} onDone={changed}>
                     {v.status === "reserved" ? "Mark available" : "Mark reserved"}
@@ -267,7 +267,7 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
                 <>
                   <Link className="btn btn-sm" to={biz.to(`/sales?sale=${v.sale_id}`)}><Icon name="tag" size={16} />Open sale {v.sold?.invoice_no}</Link>
                   {v.sold?.customer_id ? <Link className="btn btn-sm" to={biz.to(`/customers?customer=${v.sold.customer_id}`)}><Icon name="user" size={16} />Buyer</Link> : null}
-                  <button type="button" className="btn btn-sm" onClick={() => onEdit(v)}><Icon name="edit" size={16} />Edit details</button>
+                  <Can page="vehicles" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(v)}><Icon name="edit" size={16} />Edit details</button></Can>
                 </>
               )}
             </div>
@@ -361,10 +361,10 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
             </Section>
             {v.status !== "sold" ? (
               <div className="dialog-section">
-                <ActionButton post={biz.api(`/vehicles/${v.id}/delete`)} className="btn btn-sm btn-danger-outline"
+                <Can page="vehicles" action="delete"><ActionButton post={biz.api(`/vehicles/${v.id}/delete`)} className="btn btn-sm btn-danger-outline"
                   confirm="Yes, remove it from the inventory" success="Vehicle removed." onDone={() => { onChanged(); onClose(); }}>
                   <Icon name="trash" size={16} />Remove vehicle
-                </ActionButton>
+                </ActionButton></Can>
                 <span className="muted xsmall">For vehicles added by mistake. Its expenses stay on record.</span>
               </div>
             ) : null}

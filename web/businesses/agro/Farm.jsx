@@ -5,7 +5,7 @@ import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addDays, date, dateTime, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, Can } from "../../app/business.jsx";
 import { ActionButton, Choices, Loaded, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
@@ -35,7 +35,7 @@ export default function Farm() {
   return (
     <>
       <PageHeader title="Farm">
-        <button type="button" className="btn" onClick={() => setPlotForm({})}><Icon name="plus" size={18} />Add field, house or pond</button>
+        <Can page="farm" action="add"><button type="button" className="btn" onClick={() => setPlotForm({})}><Icon name="plus" size={18} />Add field, house or pond</button></Can>
         <button type="button" className="btn btn-primary" onClick={() => setBatchForm({})}><Icon name="sprout" size={18} />Start a batch</button>
       </PageHeader>
       <Loaded state={state} blocks={[110, 420]}>
@@ -150,7 +150,7 @@ function BatchDialog({ id, farm, onClose, onChanged, onEdit }) {
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setHarvesting(true)} disabled={harvesting}><Icon name="basket" size={16} />Record harvest</button>
               ) : null}
               <Link className="btn btn-sm" to={biz.to(`/expenses?link=${b.id}`)}><Icon name="wallet" size={16} />Add a cost</Link>
-              <button type="button" className="btn btn-sm" onClick={() => onEdit(b)}><Icon name="edit" size={16} />Edit</button>
+              <Can page="farm" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(b)}><Icon name="edit" size={16} />Edit</button></Can>
               <ActionButton post={biz.api(`/batches/${b.id}/close`)} body={{ closed_on: today() }} onDone={changed}
                 confirm={b.status === "growing" ? "Yes, it's finished" : undefined}
                 success={b.status === "growing" ? "Batch closed." : "Batch reopened."}>

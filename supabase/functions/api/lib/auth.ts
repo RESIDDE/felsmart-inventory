@@ -1,11 +1,12 @@
-// Staff sign-in (email + password), sessions and staff accounts. Passwords are PBKDF2-SHA256, the same format the
-// Python server wrote, so existing accounts keep working.
+// Staff sign-in (username or email + password), sessions and staff accounts. Passwords are PBKDF2-SHA256, the same
+// format the Python server wrote, so existing accounts keep working.
 //
-// Anyone can create an account on the sign-in page (no email is sent or checked), but it waits as "pending" until
-// someone already using the ERP approves it in Settings → Staff. Only the very first real account goes straight in.
+// Only an admin makes accounts (Settings → Staff accounts): they choose the username and password, what the person may
+// do (lib/access.ts), and can reset the password or block the account. Nobody can make their own account.
 
 import { AppError, Db } from "./db.ts";
 import { log } from "./core.ts";
+import { cleanPermissions, PAGES, parsePermissions, PRESETS } from "./access.ts";
 import { EMAIL_RE, get, Now, ts } from "./util.ts";
 
 const ITERATIONS = 200_000;
@@ -77,8 +78,8 @@ export async function createSession(con: Db, userId: number, now: Now) {
 
 export async function sessionUser(con: Db, token: string | null, now: Now): Promise<number | null> {
   if (!token) return null;
-  // only an approved account's sessions count (a session never outlives its account's approval)
-  const r = await con.one(`SELECT s.user_id FROM auth_sessions s JOIN staff u ON u.id = s.user_id AND u.status = 'active'
+  // only an approved account that isn't blocked: blocking someone signs them out at once
+  const r = await con.one(`SELECT s.user_id FROM auth_sessions s JOIN staff u ON u.id = s.user_id AND u.status = 'active' AND NOT u.blocked
     WHERE s.token_hash = ? AND s.kind = 'staff' AND s.expires_at > ?`, await tokenHash(token), ts(now));
   return r ? r.user_id : null;
 }
@@ -87,75 +88,135 @@ export async function endSession(con: Db, token: string | null) {
   if (token) await con.run("DELETE FROM auth_sessions WHERE token_hash = ?", await tokenHash(token));
 }
 
-export async function staffLogin(con: Db, email: any, password: any, client: string) {
-  const e = String(email || "").trim().toLowerCase();
-  if (!e || !password) throw new AppError("Enter your email and password.");
-  const key = `${e}|${client}`;
+/** Sign in with a username or an email address. Returns the account's id, or throws with what went wrong. */
+export async function staffLogin(con: Db, login: any, password: any, client: string) {
+  const who = String(login || "").trim().toLowerCase();
+  if (!who || !password) throw new AppError("Enter your username and password.");
+  const key = `${who}|${client}`;
   checkLocked(key);
-  const staff = await con.one("SELECT id, password_hash, status FROM staff WHERE email = ?", e);
+  const staff = await con.one("SELECT id, password_hash, status, blocked FROM staff WHERE username = ? OR email = ? ORDER BY id LIMIT 1", who, who);
   if (!staff || !(await checkSecret(String(password), staff.password_hash))) {
     recordFailure(key);
-    throw new AppError("That email and password don't match.", 401);
+    throw new AppError("That username and password don't match.", 401);
   }
   failures.delete(key);
+  if (staff.blocked) throw new AppError(BLOCKED, 403);
   if (staff.status !== "active") throw new AppError(PENDING, 403);
   return staff.id as number;
 }
 
 // ---------------------------------------------------------------- staff accounts
 
-export const PENDING = "Your account is waiting to be approved. Ask someone who already uses the ERP to approve it in Settings → Staff accounts, then sign in.";
+export const PENDING = "Your account is waiting to be approved. Ask the admin to approve it in Settings → Staff accounts, then sign in.";
+export const BLOCKED = "Your account has been blocked. Ask the admin if you think that's a mistake.";
 
-export const staffList = (con: Db) =>
-  con.rows("SELECT id, name, email, status, created_at, approved_by, approved_at FROM staff ORDER BY status = 'pending' DESC, id");
+/** The signed-in person: who they are and what they may do. */
+export async function me(con: Db, id: number) {
+  const r = await con.one("SELECT id, name, email, username, is_admin, role, permissions FROM staff WHERE id = ?", id);
+  if (!r) return null;
+  return { id: r.id as number, name: r.name as string, email: r.email as string | null, username: r.username as string | null,
+    is_admin: !!r.is_admin, role: r.role as string | null, permissions: parsePermissions(r.permissions) };
+}
+
+export async function staffList(con: Db) {
+  const rows = await con.rows(`SELECT id, name, email, username, status, blocked, is_admin, role, permissions, created_at,
+    approved_by, approved_at FROM staff ORDER BY status = 'pending' DESC, is_admin DESC, lower(name), id`);
+  for (const r of rows) {
+    r.permissions = parsePermissions(r.permissions);
+    r.is_admin = !!r.is_admin;
+    r.blocked = !!r.blocked;
+    // when they were last seen signing in
+    r.last_signin = await con.scalar("SELECT max(at) FROM audit WHERE staff_id = ? AND action = 'staff.signin'", r.id);
+  }
+  return rows;
+}
 
 function checkPassword(password: any) {
   if (String(password || "").length < MIN_PASSWORD) throw new AppError(`Use a password of at least ${MIN_PASSWORD} characters.`);
 }
 
-function accountFields(body: any, whose: "your" | "their") {
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+
+/** Name, username, email (optional) and access from the admin's form; checks the username and email are free. */
+async function staffFields(con: Db, body: any, id: number | null) {
   const name = String(get(body, "name") || "").trim().slice(0, 80);
-  const email = String(get(body, "email") || "").trim().toLowerCase().slice(0, 120);
-  const password = get(body, "password") || "";
-  if (!name) throw new AppError(`Enter ${whose} name.`);
-  if (!EMAIL_RE.test(email)) throw new AppError("Enter a valid email address.");
-  checkPassword(password);
-  return { name, email, password: String(password) };
+  const username = String(get(body, "username") || "").trim().toLowerCase();
+  const email = String(get(body, "email") || "").trim().toLowerCase().slice(0, 120) || null;
+  if (!name) throw new AppError("Enter their name.");
+  if (!USERNAME_RE.test(username)) {
+    throw new AppError("Username: 3 to 30 letters or numbers (dots, dashes and underscores allowed), no spaces.");
+  }
+  if (email && !EMAIL_RE.test(email)) throw new AppError("Enter a valid email address, or leave it empty.");
+  if (await con.one("SELECT 1 FROM staff WHERE (username = ? OR email = ?) AND id IS DISTINCT FROM ?", username, username, id)) {
+    throw new AppError("Someone already signs in with that username. Choose another.");
+  }
+  if (email && await con.one("SELECT 1 FROM staff WHERE (email = ? OR username = ?) AND id IS DISTINCT FROM ?", email, email, id)) {
+    throw new AppError("Someone already signs in with that email.");
+  }
+  const isAdmin = !!get(body, "is_admin");
+  const role = isAdmin ? "Admin" : String(get(body, "role") || "").trim().slice(0, 40) || "Custom";
+  const permissions = isAdmin ? {} : cleanPermissions(get(body, "permissions"));
+  if (!isAdmin && !Object.keys(permissions).length) throw new AppError("Give them access to at least one page of one business.");
+  return { name, username, email, isAdmin, role, permissions };
 }
 
-/** Staff adding someone in Settings: approved at once. */
+const describe = (f: { name: string; username: string }) => `${f.name} (${f.username})`;
+
+/** The admin making a staff account: they set the password and pass it on privately. */
 export async function addStaff(con: Db, now: Now, body: any) {
-  const { name, email, password } = accountFields(body, "their");
-  if (await con.one("SELECT 1 FROM staff WHERE email = ?", email)) throw new AppError("Someone already signs in with that email.");
-  const id = await con.insert(`INSERT INTO staff (name, email, password_hash, created_at, status, approved_by, approved_at)
-    VALUES (?,?,?,?,'active',?,?)`, name, email, await hashSecret(password), ts(now), con.actor, ts(now));
-  await log(con, now, "staff.added", `Added staff account for ${name} (${email})`, "staff", id);
+  const f = await staffFields(con, body, null);
+  const password = get(body, "password") || "";
+  checkPassword(password);
+  const id = await con.insert(`INSERT INTO staff (name, email, username, password_hash, created_at, status, approved_by, approved_at,
+    is_admin, role, permissions) VALUES (?,?,?,?,?,'active',?,?,?,?,?)`, f.name, f.email, f.username, await hashSecret(String(password)),
+    ts(now), con.actor, ts(now), f.isAdmin, f.role, JSON.stringify(f.permissions));
+  await log(con, now, "staff.added", `Created a staff login for ${describe(f)}: ${f.isAdmin ? "admin" : f.role}`, "staff", id);
   return { ok: true, staff: await staffList(con) };
 }
 
-// accounts made on the sign-in page, per address, per server instance: enough for an office, not for a flood
-const SIGNUPS_PER_HOUR = 5;
-const signups = new Map<string, number[]>();
+const adminCount = (con: Db) => con.scalar("SELECT COUNT(*) FROM staff WHERE is_admin AND NOT blocked AND status = 'active'").then(Number);
 
-/**
- * Someone creating their own account on the sign-in page. `first`: nobody can sign in yet (no approved account
- * with a private password), so this account is approved at once and signed in; otherwise it waits for approval.
- */
-export async function signUp(con: Db, now: Now, body: any, client: string, first: boolean) {
-  const recent = (signups.get(client) || []).filter((t) => Date.now() - t < 3600_000);
-  if (recent.length >= SIGNUPS_PER_HOUR) throw new AppError("Too many new accounts from here. Try again in an hour.", 429);
-  const { name, email, password } = accountFields(body, "your");
-  if (await con.one("SELECT 1 FROM staff WHERE email = ?", email)) {
-    throw new AppError("There's already an account with that email. Sign in instead.", 409);
+/** The admin changing someone's name, username, email or access. */
+export async function updateStaff(con: Db, now: Now, staffId: number, body: any, me: number) {
+  const row = await con.one("SELECT name, is_admin, role, permissions FROM staff WHERE id = ?", staffId);
+  if (!row) throw new AppError("That staff account no longer exists.", 404);
+  const f = await staffFields(con, body, staffId);
+  if (row.is_admin && !f.isAdmin) {
+    if (staffId === me) throw new AppError("You can't take admin away from your own account.");
+    if ((await adminCount(con)) <= 1) throw new AppError("Keep at least one admin.");
   }
-  recent.push(Date.now());
-  signups.set(client, recent);
-  const id = await con.insert(`INSERT INTO staff (name, email, password_hash, created_at, status, approved_by, approved_at)
-    VALUES (?,?,?,?,?,?,?)`, name, email, await hashSecret(password), ts(now), first ? "active" : "pending",
-    first ? "First account" : null, first ? ts(now) : null);
-  await log(con, now, "staff.signup", first ? `${name} (${email}) created the first account`
-    : `${name} (${email}) asked for an account`, "staff", id, name);
-  return { id, approved: first };
+  await con.run("UPDATE staff SET name = ?, username = ?, email = ?, is_admin = ?, role = ?, permissions = ? WHERE id = ?",
+    f.name, f.username, f.email, f.isAdmin, f.role, JSON.stringify(f.permissions), staffId);
+  const access = f.isAdmin ? "admin (everything)" : `${f.role}: ${Object.entries(f.permissions)
+    .map(([b, pages]) => `${b} (${Object.keys(pages).length} pages)`).join(", ")}`;
+  await log(con, now, "staff.access", `Changed the login of ${describe(f)}. Access: ${access}`, "staff", staffId);
+  return { ok: true, staff: await staffList(con) };
+}
+
+/** The admin setting a new password for someone. It signs them out everywhere. */
+export async function resetPassword(con: Db, now: Now, staffId: number, body: any) {
+  const row = await con.one("SELECT name, username FROM staff WHERE id = ?", staffId);
+  if (!row) throw new AppError("That staff account no longer exists.", 404);
+  const password = get(body, "password") || "";
+  checkPassword(password);
+  await con.run("UPDATE staff SET password_hash = ? WHERE id = ?", await hashSecret(String(password)), staffId);
+  await con.run("DELETE FROM auth_sessions WHERE kind = 'staff' AND user_id = ?", staffId);
+  await log(con, now, "staff.password_reset", `Reset the password of ${row.name}${row.username ? ` (${row.username})` : ""}`, "staff", staffId);
+  return { ok: true, staff: await staffList(con) };
+}
+
+/** Block or unblock a login. Blocking signs them out at once. Admins can't be blocked (take admin away first). */
+export async function setBlocked(con: Db, now: Now, staffId: number, body: any, me: number) {
+  const row = await con.one("SELECT name, username, is_admin FROM staff WHERE id = ?", staffId);
+  if (!row) throw new AppError("That staff account no longer exists.", 404);
+  const blocked = !!get(body, "blocked");
+  if (blocked && staffId === me) throw new AppError("You can't block your own account.");
+  if (blocked && row.is_admin) throw new AppError("An admin can't be blocked. Change their access to a staff role first.");
+  await con.run("UPDATE staff SET blocked = ? WHERE id = ?", blocked, staffId);
+  if (blocked) await con.run("DELETE FROM auth_sessions WHERE kind = 'staff' AND user_id = ?", staffId);
+  await log(con, now, blocked ? "staff.blocked" : "staff.unblocked",
+    `${blocked ? "Blocked" : "Unblocked"} the login of ${row.name}${row.username ? ` (${row.username})` : ""}`, "staff", staffId);
+  return { ok: true, staff: await staffList(con) };
 }
 
 export async function approveStaff(con: Db, now: Now, staffId: number) {
@@ -170,16 +231,12 @@ export async function approveStaff(con: Db, now: Now, staffId: number) {
 
 export async function removeStaff(con: Db, now: Now, staffId: number, me: number | null) {
   if (staffId === me) throw new AppError("You can't remove your own account.");
-  const row = await con.one("SELECT name, email, status FROM staff WHERE id = ?", staffId);
+  const row = await con.one("SELECT name, email, username, status, is_admin FROM staff WHERE id = ?", staffId);
   if (!row) throw new AppError("That staff account no longer exists.", 404);
-  const pending = row.status !== "active";
-  if (!pending && (await con.scalar("SELECT COUNT(*) FROM staff WHERE status = 'active'")) <= 1) {
-    throw new AppError("Keep at least one staff account.");
-  }
+  if (row.is_admin && (await adminCount(con)) <= 1) throw new AppError("Keep at least one admin.");
   await con.run("DELETE FROM auth_sessions WHERE kind = 'staff' AND user_id = ?", staffId);
   await con.run("DELETE FROM staff WHERE id = ?", staffId);
-  await log(con, now, pending ? "staff.declined" : "staff.removed",
-    `${pending ? "Turned down the account request of" : "Removed staff account for"} ${row.name} (${row.email})`, "staff", staffId);
+  await log(con, now, "staff.removed", `Removed the login of ${row.name} (${row.username || row.email})`, "staff", staffId);
   return { ok: true, staff: await staffList(con) };
 }
 
@@ -191,6 +248,13 @@ export async function changePassword(con: Db, now: Now, staffId: number, body: a
   await con.run("UPDATE staff SET password_hash = ? WHERE id = ?", await hashSecret(String(updated)), staffId);
   // sign out everywhere else; this browser stays signed in
   await con.run("DELETE FROM auth_sessions WHERE kind = 'staff' AND user_id = ? AND token_hash != ?", staffId, await tokenHash(token || ""));
-  await log(con, now, "staff.password", "Changed their password", "staff", staffId);
+  await log(con, now, "staff.password", "Changed their own password", "staff", staffId);
   return { ok: true };
 }
+
+/** For the admin's access form: every business's pages and actions, and each preset filled in for every business. */
+export const accessOptions = () => ({
+  pages: PAGES,
+  presets: Object.entries(PRESETS).map(([key, p]) => ({ key, label: p.label, hint: p.hint,
+    access: Object.fromEntries(Object.keys(PAGES).map((b) => [b, p.pages(b)])) })),
+});

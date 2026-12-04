@@ -1,5 +1,5 @@
-// One sale agreement (staff): its signing link, who has signed, signing in person, and the paper to print.
-import { useState } from "react";
+// One agreement (staff), either kind: its signing link, who has signed, signing in person, and the paper to print.
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Icon from "../../shared/components/Icon.jsx";
 import { useToast } from "../../shared/components/Toast.jsx";
@@ -7,10 +7,12 @@ import { FormError, Spinner } from "../../shared/components/ui.jsx";
 import { api } from "../../shared/lib/api.js";
 import { dateTime } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
-import { useBiz } from "../../app/business.jsx";
+import { useBiz, useCan } from "../../app/business.jsx";
+import { auditEvent, setPrintSubject } from "../../shared/lib/audit.js";
 import { Loaded, PageHeader, Toggle, VoidForm } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
-import AgreementPaper, { ROLES } from "./AgreementPaper.jsx";
+import AgreementPaper from "./AgreementPaper.jsx";
+import { AS, kindOf } from "./agreementKinds.js";
 import AgreementSignForm from "./AgreementSignForm.jsx";
 
 export default function Agreement() {
@@ -21,20 +23,25 @@ export default function Agreement() {
   const navigate = useNavigate();
   const location = useLocation();
   const a = state.data;
-  usePageTitle(a ? `Sale agreement ${a.agreement_no} - ${a.buyer_name}` : "Sale agreement", biz.name);
+  usePageTitle(a ? `${kindOf(a).title} ${a.agreement_no} - ${a.buyer_name}` : "Agreement", biz.name);
   const back = () => (location.key !== "default" ? navigate(-1) : navigate(biz.to("/agreements")));
+  const can = useCan();
+  useEffect(() => a ? setPrintSubject({ business: biz.key, what: `agreement ${a.agreement_no}`, ref_type: "agreement", ref_id: a.id }) : undefined,
+    [a?.id, a?.agreement_no]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      <PageHeader title={a ? `Agreement ${a.agreement_no}` : "Sale agreement"}>
+      <PageHeader title={a ? `Agreement ${a.agreement_no}` : "Agreement"}>
         <button type="button" className="btn" onClick={back}><Icon name="arrowLeft" size={18} />Back</button>
-        <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!a}>
-          <Icon name="printer" size={18} />Print or save as PDF
-        </button>
+        {can("agreements", "print") ? (
+          <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!a}>
+            <Icon name="printer" size={18} />Print or save as PDF
+          </button>
+        ) : null}
       </PageHeader>
       <Loaded state={state} blocks={[200, 900]}>
         {(x) => (
-          <div className="doc-page">
+          <div className={`doc-page${can("agreements", "print") ? "" : " no-print"}`}>
             <SigningPanel a={x} onDone={state.reload} />
             <AgreementPaper a={x} />
           </div>
@@ -54,7 +61,15 @@ function SigningPanel({ a, onDone }) {
   const [sure, setSure] = useState("");
   const link = `${window.location.origin}/a/${biz.key}/${a.token}`;
   const live = a.status === "active";
+  const kind = kindOf(a);
+  const ROLES = kind.roles;
+  const total = Object.keys(ROLES).length;
   const done = Object.keys(ROLES).filter((r) => a.signatures[r]).length;
+  const can = useCan();
+  const canSend = can("agreements", "send");
+  const canDelete = can("agreements", "delete");
+  const logSend = (kindOfEvent, who) => auditEvent(kindOfEvent, { business: biz.key, what: `agreement ${a.agreement_no}${who ? ` to the ${who.toLowerCase()}` : ""}`,
+    ref_type: "agreement", ref_id: a.id });
 
   async function post(what, path, body, message) {
     setBusy(what);
@@ -75,22 +90,30 @@ function SigningPanel({ a, onDone }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
-      toast.success("Link copied. Send it to the buyer.");
+      toast.success(kind.key === "transfer" ? "Link copied. Send it to the owner and the buyer." : "Link copied. Send it to the buyer.");
+      logSend("copy_link");
     } catch {
       setError("The browser wouldn't copy the link. Select it and copy it yourself.");
     }
   }
-  const first = a.data.buyer.name.split(" ")[0];
-  const message = `Hello ${first}, here is the sale agreement for your ${a.vehicle} from ${a.data.company?.name || biz.name} (${a.agreement_no}). ` +
-    `Please read and sign it, and ask your witness to sign too: ${link}`;
-  const phone = (a.data.buyer.phone || "").replace(/\D/g, "").replace(/^0/, "234");
+  const company = a.data.company?.name || biz.name;
+  // a WhatsApp message with the link, for each party who signs on it
+  const whatsapp = (p, what) => {
+    const phone = (p?.phone || "").replace(/\D/g, "").replace(/^0/, "234");
+    const text = `Hello ${p.name.split(" ")[0]}, here is the ${kind.title.toLowerCase()} for ${what} (${a.agreement_no}), from ${company}. ` +
+      `Please read and sign it, and ask your witness to sign too: ${link}`;
+    return `https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(text)}`;
+  };
+  const sends = kind.key === "transfer"
+    ? [["Owner", whatsapp(a.data.owner, `the ${a.vehicle} you're selling`)], ["Buyer", whatsapp(a.data.buyer, `the ${a.vehicle} you're buying`)]]
+    : [["", whatsapp(a.data.buyer, `your ${a.vehicle}`)]];
 
   return (
     <div className="card share-card">
       <div className="share-status">
         <Icon name={!live ? "ban" : a.complete ? "checkCircle" : "clock"} size={20} />
         <span className="grow">
-          {!live ? <>Void: {a.void_reason}</> : a.complete ? <b>Fully signed by all four parties.</b> : <>{done} of 4 signatures. Waiting for {Object.entries(ROLES).filter(([r]) => !a.signatures[r]).map(([, l]) => l.toLowerCase()).join(", ")}.</>}
+          {!live ? <>Void: {a.void_reason}</> : a.complete ? <b>Fully signed by all {total}.</b> : <>{done} of {total} signatures. Waiting for {Object.entries(ROLES).filter(([r]) => !a.signatures[r]).map(([r]) => AS[r]).join(", ")}.</>}
         </span>
       </div>
 
@@ -102,10 +125,10 @@ function SigningPanel({ a, onDone }) {
               <span className="agr-party-sig">{s ? <img src={s.signature} alt="" /> : <Icon name="edit" size={18} />}</span>
               <span className="stack-sm grow">
                 <b>{label}</b>
-                <span className="muted xsmall">{s ? `${s.name} · ${dateTime(s.signed_at)} · ${s.signed_from.startsWith("link") ? "on the link" : s.signed_from}` : role === "seller" ? "Sign here for Felsmart" : "Not signed yet"}</span>
+                <span className="muted xsmall">{s ? `${s.name} · ${dateTime(s.signed_at)} · ${s.signed_from.startsWith("link") ? "on the link" : s.signed_from}` : role === kind.staff ? "Sign here for Felsmart" : "Not signed yet"}</span>
               </span>
-              {live && !s ? <button type="button" className="btn btn-sm" onClick={() => setSigning(role)}>{role === "seller" ? "Sign" : "Sign in person"}</button> : null}
-              {live && s ? (
+              {live && !s && canSend ? <button type="button" className="btn btn-sm" onClick={() => setSigning(role)}>{role === kind.staff ? "Sign" : "Sign in person"}</button> : null}
+              {live && s && canDelete ? (
                 <button type="button" className={`btn btn-ghost btn-sm${sure === role ? " btn-confirm" : ""}`} disabled={!!busy}
                   onClick={confirm(role, () => post(role, "/unsign", { role }, `${label}'s signature removed.`))}>
                   {sure === role ? "Click again to remove" : "Remove"}
@@ -116,26 +139,27 @@ function SigningPanel({ a, onDone }) {
         })}
       </ul>
 
-      {live ? (
+      {live && canSend ? (
         <>
           <div className="share-link">
             <input className="input sm mono" value={link} readOnly aria-label="Signing link" onFocus={(e) => e.target.select()} />
             <button type="button" className="btn btn-sm" onClick={copy}><Icon name="clipboard" size={16} />Copy</button>
-            <a className="btn btn-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>
-              <Icon name="phone" size={16} />WhatsApp
-            </a>
+            {sends.map(([who, href]) => (
+              <a key={who} className="btn btn-sm" target="_blank" rel="noreferrer" href={href} onClick={() => logSend("whatsapp", who || "buyer")}><Icon name="phone" size={16} />WhatsApp{who ? ` ${who.toLowerCase()}` : ""}</a>
+            ))}
             <a className="btn btn-sm" href={link} target="_blank" rel="noreferrer"><Icon name="arrowRight" size={16} />Open</a>
           </div>
-          <p className="muted xsmall">The buyer and both witnesses can sign on this link. Felsmart signs here, as seller.</p>
+          <p className="muted xsmall">{kind.key === "transfer" ? "The owner, the buyer and both witnesses can sign on this link. Felsmart signs here, as agent."
+            : "The buyer and both witnesses can sign on this link. Felsmart signs here, as seller."}</p>
           <div className="between wrap">
-            <Toggle checked={a.allow_download} label="Buyer can download it (PDF, PNG, JPG)" small
-              onChange={(on) => post("download", "/download", { allow: on }, on ? "The buyer can download this agreement." : "Downloads turned off for this agreement.")} />
+            <Toggle checked={a.allow_download} label={`${kind.key === "transfer" ? "Owner and buyer" : "Buyer"} can download it (PDF, PNG, JPG)`} small
+              onChange={(on) => post("download", "/download", { allow: on }, on ? "Downloads turned on for this agreement." : "Downloads turned off for this agreement.")} />
             <div className="row wrap">
               <button type="button" className={`btn btn-ghost btn-sm${sure === "relink" ? " btn-confirm" : ""}`} disabled={!!busy}
                 onClick={confirm("relink", () => post("relink", "/new-link", {}, "New link made. The old one no longer works."))}>
                 {busy === "relink" ? <Spinner /> : <Icon name="refresh" size={16} />}{sure === "relink" ? "Click again: the old link stops working" : "New link"}
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVoiding(true)}><Icon name="ban" size={16} />Void</button>
+              {canDelete ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVoiding(true)}><Icon name="ban" size={16} />Void</button> : null}
             </div>
           </div>
         </>
@@ -143,8 +167,8 @@ function SigningPanel({ a, onDone }) {
       <FormError>{error}</FormError>
 
       {signing ? (
-        <Dialog title={`Sign as ${ROLES[signing].toLowerCase()}`} onClose={() => setSigning(null)} width={620} closeOnOutside={false}>
-          {signing !== "seller" ? <p className="muted small" style={{ marginBottom: 14 }}>Hand this device to {signing === "buyer" ? "the buyer" : ROLES[signing]} to sign.</p> : null}
+        <Dialog title={signing === kind.staff ? "Sign for Felsmart" : `Sign as ${AS[signing]}`} onClose={() => setSigning(null)} width={620} closeOnOutside={false}>
+          {signing !== kind.staff ? <p className="muted small" style={{ marginBottom: 14 }}>Hand this device to {["buyer", "owner"].includes(signing) ? `the ${signing}` : AS[signing]} to sign.</p> : null}
           <AgreementSignForm role={signing} a={a} onCancel={() => setSigning(null)} onSubmit={async (body) => {
             await api.post(biz.api(`/agreements/${a.id}/sign`), body);
             toast.success(`Signed by ${body.name}.`);
@@ -156,7 +180,7 @@ function SigningPanel({ a, onDone }) {
       {voiding ? (
         <Dialog title={`Void ${a.agreement_no}`} onClose={() => setVoiding(false)}>
           <VoidForm what="Agreement" post={biz.api(`/agreements/${a.id}/void`)}
-            warning="The link will show it as cancelled and it can't be signed. The vehicle can then get a new agreement."
+            warning="The link will show it as cancelled and it can't be signed. A new agreement can then be made for the vehicle."
             onCancel={() => setVoiding(false)} onDone={() => { setVoiding(false); onDone(); }} />
         </Dialog>
       ) : null}
