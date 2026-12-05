@@ -10,6 +10,7 @@ import { log, naira } from "../core.ts";
 import { Routes } from "../routes.ts";
 import { link, short } from "../dashboard.ts";
 import * as agreements from "./agreements.ts";
+import * as chargers from "./chargers.ts";
 import { PUBLIC } from "../routes.ts";
 import {
   addDays, cmp, commas, day, daysBetween, g, get, isDay, money, Now, pyRound, sortedStrings, sum, T, text, ts, whole,
@@ -117,10 +118,14 @@ async function onVoid(con: Db, now: Now, sale: R, _items: Line[]) {
   await con.run("UPDATE vehicles SET status = 'available', sale_id = NULL, updated_at = ? WHERE sale_id = ?", ts(now), sale.id);
   for (const v of back) await log(con, now, "vehicle.returned", `Back in stock: sale ${sale.invoice_no} was voided`, "vehicle", v.id);
   await agreements.voidForSale(con, now, sale);
+  if (sale.kind === "charger") await chargers.returnForSale(con, now, sale);
 }
 
 /** Editing a sale: its vehicles go back to available until the edited sale takes them again. */
 async function onRelease(con: Db, now: Now, sale: R, _items: Line[]) {
+  if (sale.kind === "charger") {
+    throw new AppError("This is an EV charger sale. To change it, void it and record it again on the EV chargers page.");
+  }
   const live = await con.one("SELECT agreement_no FROM agreements WHERE sale_id = ? AND status = 'active' LIMIT 1", sale.id);
   if (live) {
     throw new AppError(`This sale has agreement ${live.agreement_no}, made with these details. Void the agreement first ` +
@@ -883,6 +888,15 @@ routes.post("/sources", (c) => saveSource(c.con, c.now, null, c.body));
 routes.post("/sources/(\\d+)", (c) => saveSource(c.con, c.now, c.arg(1), c.body));
 routes.post("/sources/(\\d+)/delete", (c) => removeSource(c.con, c.now, c.arg(1)));
 
+// EV chargers (see chargers.ts)
+routes.get("/chargers", (c) => chargers.list(c.con, c.now));
+routes.post("/chargers", (c) => chargers.create(c.con, c.now, c.body));
+routes.post("/chargers/sell", (c) => chargers.sell(c.con, c.now, c.biz, c.body));
+routes.post("/chargers/(\\d+)", (c) => chargers.update(c.con, c.now, c.arg(1), c.body));
+routes.post("/chargers/(\\d+)/receive", (c) => chargers.receive(c.con, c.now, c.arg(1), c.body));
+routes.post("/chargers/(\\d+)/count", (c) => chargers.count(c.con, c.now, c.arg(1), c.body));
+routes.post("/chargers/(\\d+)/delete", (c) => chargers.remove(c.con, c.now, c.arg(1)));
+
 // vehicle sale agreements (see agreements.ts)
 routes.get("/agreements", (c) => agreements.list(c.con));
 routes.get("/agreement-draft", (c) => agreements.draft(c.con, Number(c.query.sale), Number(c.query.vehicle)));
@@ -902,7 +916,7 @@ routes.get(`/public/agreements/${agreements.TOKEN}`, (c) => agreements.publicVie
 routes.post(`/public/agreements/${agreements.TOKEN}/sign`, (c) => agreements.publicSign(c.con, c.now, c.match[1], c.body, c.client), PUBLIC);
 
 export const felsmart: Business = {
-  key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "vehicles", "sources"],
+  key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "charger_moves", "chargers", "vehicles", "sources"],
   lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions,
   counts: async () => ({}),
   dashboard, routes, typedLine, typedOptions,

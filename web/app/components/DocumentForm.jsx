@@ -44,8 +44,11 @@ function linesOf(items) {
  * whose Sell button was pressed). onSubmit(body) receives what POST /sales or /proformas expects.
  * initial: a sale or proforma to edit (same number). Payments, the payment plan and bank accounts aren't changed here.
  */
-export default function DocumentForm({ mode, options, itemIds = [], customerId, initial = null, busy, error, onSubmit }) {
+export default function DocumentForm({ mode, options, itemIds = [], customerId, initial = null, busy, error, onSubmit, item: itemAs = null, extras: extrasAs = null }) {
   const biz = useBiz();
+  // what the lines sell: the business's own items, or something else it sells from another list (Felsmart's EV chargers)
+  const item = itemAs || biz.item;
+  const extras = extrasAs || biz.extras;
   const isSale = mode === "sale";
   const isEdit = !!initial;
   // editing: what's already on it counts as available (a sold vehicle, or the fans this sale took out of stock)
@@ -90,7 +93,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
   const [banks, setBanks] = useState(() => defaultBanks(options.bank_accounts, isSale ? "invoice" : "proforma"));
   const [typing, setTyping] = useState(null); // the typed-in item being added or edited in its own window: { key?, spec, qty, unit_price }
 
-  const typed = !isSale && biz.typed && options.typed ? biz.typed : null;
+  const typed = !isSale && !itemAs && biz.typed && options.typed ? biz.typed : null;
   const lineTotal = (l) => Math.round((Number(l.qty) || 0) * (Number(l.unit_price) || 0));
   const subtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0);
   const off = Math.min(Number(discount) || 0, subtotal);
@@ -141,7 +144,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
       </section>
 
       <section className="form-section">
-        <h3>{biz.item.many[0].toUpperCase() + biz.item.many.slice(1)} and charges</h3>
+        <h3>{item.many[0].toUpperCase() + item.many.slice(1)} and charges</h3>
         <ul className="lines">
           {lines.map((l, i) => {
             if (l.kind === "typed") {
@@ -150,7 +153,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
               const edit = () => setTyping({ key: l.key, spec: l.spec, qty: l.qty, unit_price: l.unit_price });
               return (
                 <li key={l.key} className="line typed">
-                  <span className="line-icon accent" aria-hidden="true"><Icon name={biz.item.icon} size={18} /></span>
+                  <span className="line-icon accent" aria-hidden="true"><Icon name={item.icon} size={18} /></span>
                   <div className="line-main">
                     <button type="button" className="typed-title" onClick={edit}>{typed.title(l.spec)}</button>
                     <span className="line-hint"><span className="line-tag">{typed.tag}</span>{details ? ` · ${details}` : ""}</span>
@@ -173,13 +176,13 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
             const over = isSale && counted && Number(l.qty) > v.available;
             return (
               <li key={l.key} className="line">
-                <span className="line-icon" aria-hidden="true"><Icon name={l.kind === "item" ? biz.item.icon : "plus"} size={18} /></span>
+                <span className="line-icon" aria-hidden="true"><Icon name={l.kind === "item" ? item.icon : "plus"} size={18} /></span>
                 <div className="line-main">
                   {l.kind === "item" ? (
                     <>
-                      <select className="select sm" value={l.item_id} aria-label={`Line ${i + 1}: ${biz.item.one}`}
+                      <select className="select sm" value={l.item_id} aria-label={`Line ${i + 1}: ${item.one}`}
                         onChange={(e) => { const s = stock[e.target.value]; setLine(l.key, { item_id: e.target.value, unit_price: s ? String(s.price) : "", qty: "1" }); }}>
-                        <option value="">{biz.item.pick}</option>
+                        <option value="">{item.pick}</option>
                         {stockList.filter((s) => !used.has(String(s.id)) || String(s.id) === l.item_id).map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.label}{s.status === "reserved" ? " (reserved)" : s.status === "out" ? " (none in stock)" : ""}
@@ -197,7 +200,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
                     </>
                   ) : (
                     <input className="input sm" list="extra-charges" value={l.description} maxLength={160}
-                      placeholder={`e.g. ${biz.extras[0]}`} aria-label={`Line ${i + 1}: description`}
+                      placeholder={`e.g. ${extras[0]}`} aria-label={`Line ${i + 1}: description`}
                       onChange={(e) => setLine(l.key, { description: e.target.value })} />
                   )}
                 </div>
@@ -222,11 +225,11 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
             );
           })}
         </ul>
-        <datalist id="extra-charges">{biz.extras.map((x) => <option key={x} value={x} />)}</datalist>
+        <datalist id="extra-charges">{extras.map((x) => <option key={x} value={x} />)}</datalist>
         <div className="row wrap">
           <button type="button" className="btn btn-sm" onClick={() => setLines([...lines, newLine("item")])}
             disabled={used.size >= stockList.length}>
-            <Icon name={biz.item.icon} size={16} />Add {biz.item.one}
+            <Icon name={item.icon} size={16} />Add {item.one}
           </button>
           {typed ? (
             <button type="button" className="btn btn-sm" onClick={() => setTyping({ spec: { ...typed.blank }, qty: "1", unit_price: "" })}>

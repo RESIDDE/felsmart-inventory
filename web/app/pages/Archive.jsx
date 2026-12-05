@@ -5,6 +5,7 @@ import { EmptyState } from "../../shared/components/ui.jsx";
 import { date, monthLabel, naira, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz } from "../business.jsx";
+import { LINE_ICON, lineOptions, searcher } from "../components/lines.js";
 import { KIND_LABEL, Loaded, PageHeader, SearchInput, Segmented, StatusChip, rowProps, Pager, usePager } from "../components/common.jsx";
 
 const KIND_ICON = { invoice: "file", receipt: "receipt", proforma: "clipboard" };
@@ -28,12 +29,17 @@ function ArchiveList({ documents }) {
   const [month, setMonth] = useState("");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
+  const [line, setLine] = useState("all");
+  const lines = lineOptions(biz, documents.map((d) => d.line));
+  const inLine = documents.filter((d) => line === "all" || !lines.length || d.line === line);
   const months = useMemo(() => [...new Set(documents.map((d) => d.issued_on.slice(0, 7)))], [documents]);
-  const q = query.trim().toLowerCase();
-  const rows = documents.filter((d) => (kind === "all" || d.kind === kind) && (!month || d.issued_on.startsWith(month))
+  const matches = useMemo(() => searcher(query), [query]);
+  const rows = inLine.filter((d) => (kind === "all" || d.kind === kind) && (!month || d.issued_on.startsWith(month))
     && (!status || d.status === status)
-    && (!q || [d.number, d.party, d.summary, d.created_by].some((x) => x && x.toLowerCase().includes(q))));
-  const count = (k) => documents.filter((d) => k === "all" || d.kind === k).length;
+    && matches(d.number, d.party, d.summary, d.created_by, String(d.amount), naira(d.amount), d.issued_on, date(d.issued_on),
+      KIND_LABEL[d.kind], d.status === "void" ? ["void", d.void_reason] : ""));
+  const count = (k) => inLine.filter((d) => k === "all" || d.kind === k).length;
+  const filtered = query.trim() || line !== "all" || month || status;
 
   const pager = usePager(rows);
   return (
@@ -43,6 +49,17 @@ function ArchiveList({ documents }) {
         details of that day. Voided documents stay here marked void, so no number is ever missing.
       </p>
       <section className="card flush">
+        {lines.length ? (
+          <div className="line-switch" role="group" aria-label="Which documents">
+            {[{ value: "all", label: "Everything", icon: "grid" }, ...lines].map((o) => (
+              <button key={o.value} type="button" className={`line-tab${line === o.value ? " on" : ""}`} aria-pressed={line === o.value}
+                onClick={() => setLine(o.value)}>
+                <Icon name={o.icon} size={18} /><span>{o.label}</span>
+                <span className="line-count">{o.value === "all" ? documents.length : documents.filter((d) => d.line === o.value).length}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="toolbar">
           <Segmented value={kind} onChange={setKind} label="Type"
             options={[["all", "All"], ["invoice", "Invoices"], ["receipt", "Receipts"], ["proforma", "Proformas"]]
@@ -57,9 +74,16 @@ function ArchiveList({ documents }) {
               <option value="issued">Issued only</option>
               <option value="void">Void only</option>
             </select>
-            <SearchInput value={query} onChange={setQuery} placeholder="Number, customer, description" />
+            <SearchInput value={query} onChange={setQuery} placeholder="Number, customer, item, amount…" />
           </div>
         </div>
+        {filtered ? (
+          <div className="search-note">
+            <span>{plural(rows.length, "document")}{query.trim() ? <> matching “<b>{query.trim()}</b>”</> : null}</span>
+            <button type="button" className="link-btn small"
+              onClick={() => { setQuery(""); setLine("all"); setMonth(""); setStatus(""); setKind("all"); }}>Show everything</button>
+          </div>
+        ) : null}
         {rows.length ? (
           <><div className="table-wrap">
             <table className="table">
@@ -77,7 +101,8 @@ function ArchiveList({ documents }) {
                         <span className={`doc-kind ${d.kind}`} aria-hidden="true"><Icon name={KIND_ICON[d.kind]} size={16} /></span>
                         <span className="stack-sm">
                           <b className="nowrap">{d.number}</b>
-                          <span>{KIND_LABEL[d.kind]}</span>
+                          <span className="nowrap">{KIND_LABEL[d.kind]}{lines.length && LINE_ICON[d.line]
+                            ? <> · <Icon name={LINE_ICON[d.line]} size={12} className="line-ico" />{d.line === "charger" ? "EV charger" : "Rent"}</> : null}</span>
                         </span>
                       </Link>
                     </td>

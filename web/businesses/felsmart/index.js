@@ -9,6 +9,7 @@ const Sources = lazy(() => import("./Sources.jsx"));
 const Vehicles = lazy(() => import("./Vehicles.jsx"));
 const Agreements = lazy(() => import("./Agreements.jsx"));
 const Agreement = lazy(() => import("./Agreement.jsx"));
+const Chargers = lazy(() => import("./Chargers.jsx"));
 
 export default {
   key: "felsmart",
@@ -27,11 +28,12 @@ export default {
   nav: [
     DASHBOARD,
     { to: "vehicles", label: "Vehicles", icon: "car" },
+    { to: "chargers", label: "EV chargers", short: "Chargers", icon: "charger" },
     { to: "sources", label: "Sources", icon: "truck" },
     { to: "customers", label: "Customers", icon: "users" },
     SALES, { to: "agreements", label: "Agreements", short: "Agreements", icon: "edit" }, PROFORMAS, EXPENSES, ARCHIVE, SETTINGS,
   ],
-  pages: { vehicles: Vehicles, sources: Sources, customers: Customers, agreements: Agreements, "agreements/:id": Agreement },
+  pages: { vehicles: Vehicles, chargers: Chargers, sources: Sources, customers: Customers, agreements: Agreements, "agreements/:id": Agreement },
   // agreements (Felsmart only): sale and payment, and transfer of ownership
   agreements: true,
   // what a sale line sells, and where to open one

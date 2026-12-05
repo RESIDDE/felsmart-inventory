@@ -841,3 +841,21 @@ a.cat-bar { text-decoration: none; }
 .audit-biz { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .audit-biz i { width: 8px; height: 8px; border-radius: 50%; background: var(--biz); }
 @media (max-width: 720px) { .audit-row { grid-template-columns: 46px 1fr; } .audit-ico { display: none; } .audit-biz { grid-column: 2; } }
+
+/* voiding a receipt: only it, or the whole sale */
+.void-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; cursor: pointer; }
+.void-option input { margin-top: 3px; accent-color: var(--accent, #F0703F); }
+.void-option:has(input:checked) { border-color: var(--accent, #F0703F); }
+
+/* Sales and Archive: everything / vehicles / EV chargers */
+.line-switch { display: flex; gap: 8px; padding: 14px 16px 0; flex-wrap: wrap; }
+.line-tab {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; cursor: pointer;
+  background: transparent; color: inherit; font: inherit; font-weight: 600;
+  border: 1px solid var(--line, rgba(255,255,255,.12)); opacity: .75; transition: opacity .15s, border-color .15s, background .15s;
+}
+.line-tab:hover { opacity: 1; }
+.line-tab.on { opacity: 1; border-color: var(--accent, #F0703F); background: color-mix(in srgb, var(--accent, #F0703F) 14%, transparent); }
+.line-count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: rgba(255,255,255,.08); }
+.line-ico { vertical-align: -2px; margin-right: 5px; opacity: .7; }
+.search-note { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 16px 10px; font-size: 13px; opacity: .85; }

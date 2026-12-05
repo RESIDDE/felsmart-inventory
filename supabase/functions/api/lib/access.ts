@@ -15,7 +15,7 @@ const DOCS: Action[] = ["view", "add", "edit", "delete", "print", "send"];
 /** Each business's pages (as in its menu) and the actions that mean something on each. */
 export const PAGES: Record<string, Record<string, Action[]>> = {
   felsmart: {
-    dashboard: ["view"], vehicles: ALL, sources: ALL, customers: ALL, sales: DOCS, agreements: DOCS,
+    dashboard: ["view"], vehicles: ALL, chargers: ALL, sources: ALL, customers: ALL, sales: DOCS, agreements: DOCS,
     proformas: ["view", "add", "edit", "delete", "print"], expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
   sunny: {
@@ -44,6 +44,7 @@ export const PRESETS: Record<string, Preset> = {
     pages: (b) => pick(b, (p, a) => {
       if (["sales", "agreements", "proformas", "customers"].includes(p)) return a.filter((x) => x !== "delete");
       if (["dashboard", "archive"].includes(p)) return a;
+      if (p === "chargers") return ["view", "add"];   // they sell chargers too
       if (["settings", "expenses", "purchases", "sources"].includes(p)) return [];
       return ["view"];
     }) },
@@ -98,7 +99,7 @@ const ALIAS: Record<string, string> = {
 };
 const DELETE = new Set(["delete", "void", "unsign"]);
 const SEND = new Set(["share", "new-link", "download", "sign"]);
-const ADD = new Set(["payments", "convert", "harvest", "bill", "pay"]);
+const ADD = new Set(["payments", "convert", "harvest", "bill", "pay", "receive", "sell"]);
 
 export type Need = { page: string | string[]; action: Action } | "any" | null;
 

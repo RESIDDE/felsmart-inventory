@@ -23,6 +23,7 @@ const KINDS = [
   { value: "sale", label: "Sales and payments" },
   { value: "proforma", label: "Proformas" },
   { value: "agreement", label: "Agreements" },
+  { value: "charger", label: "EV chargers" },
   { value: "receipt", label: "Receipt signing links" },
   { value: "expense", label: "Expenses" },
   { value: "customer", label: "Customers" },

@@ -305,9 +305,15 @@ export async function docIdFor(con: Db, kind: string, refType: string, refId: nu
 
 export async function archiveList(con: Db) {
   return {
+    // line: which kind of sale it belongs to (a vehicle or other stock sale, an EV charger sale, a rent bill), so the
+    // archive can be split the same way as the Sales page. Proformas quote the business's own stock.
     documents: await con.rows(
-      "SELECT id, kind, number, issued_on, party, summary, amount, status, void_reason, created_by, created_at " +
-        "FROM documents ORDER BY issued_on DESC, id DESC",
+      "SELECT d.id, d.kind, d.number, d.issued_on, d.party, d.summary, d.amount, d.status, d.void_reason, d.created_by, d.created_at, " +
+        "COALESCE(s1.kind, s2.kind, 'sale') AS line FROM documents d " +
+        "LEFT JOIN sales s1 ON d.ref_type = 'sale' AND s1.id = d.ref_id " +
+        "LEFT JOIN payments p ON d.ref_type = 'payment' AND p.id = d.ref_id " +
+        "LEFT JOIN sales s2 ON s2.id = p.sale_id " +
+        "ORDER BY d.issued_on DESC, d.id DESC",
     ),
   };
 }

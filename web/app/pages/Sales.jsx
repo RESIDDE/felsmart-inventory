@@ -10,6 +10,7 @@ import {
 } from "../components/common.jsx";
 import Dialog from "../components/Dialog.jsx";
 import DocumentForm from "../components/DocumentForm.jsx";
+import { LINE_ICON, lineOptions, searcher } from "../components/lines.js";
 import { useStaff } from "../session.jsx";
 
 const INVOICE_FILTERS = [
@@ -29,6 +30,7 @@ export default function Sales() {
   const [selling, setSelling] = useState(null); // { itemIds, customerId } while the new-sale window is open
   const [openId, setOpenId] = useState(null);
   const [show, setShow] = useState("all");   // which invoices the list shows
+  const [line, setLine] = useState("all");   // Felsmart: everything, vehicles or EV chargers
 
   // ?sell=12 starts a sale with item 12 (from a Sell button); ?customer=5 starts one for customer 5; ?sale=4 opens sale 4;
   // ?new=1 starts a blank sale; ?show=owing or ?show=overdue filters the list (links from the dashboard)
@@ -38,10 +40,11 @@ export default function Sales() {
     const customer = params.get("customer");
     const fresh = params.get("new");
     const filter = params.get("show");
+    if (params.get("line")) setLine(params.get("line"));
     if (sell || customer || fresh) setSelling({ itemIds: sell ? [Number(sell)] : [], customerId: customer ? Number(customer) : null });
     if (sale) setOpenId(Number(sale));
     if (filter && INVOICE_FILTERS.some((f) => f[0] === filter)) setShow(filter);
-    if (sell || sale || customer || fresh || filter) setParams({}, { replace: true });
+    if (sell || sale || customer || fresh || filter || params.get("line")) setParams({}, { replace: true });
   }, [params, setParams]);
 
   const changed = () => { state.reload(); staff.refresh(); };
@@ -55,7 +58,8 @@ export default function Sales() {
         </button></Can>
       </PageHeader>
       <Loaded state={state} blocks={[110, 460]}>
-        {(data) => <SalesBody data={data} onOpen={setOpenId} onNew={() => setSelling({ itemIds: [] })} filter={show} setFilter={setShow} />}
+        {(data) => <SalesBody data={data} onOpen={setOpenId} onNew={() => setSelling({ itemIds: [] })} filter={show} setFilter={setShow}
+          line={line} setLine={setLine} />}
       </Loaded>
       {selling ? <NewSale itemIds={selling.itemIds} customerId={selling.customerId} onClose={() => setSelling(null)} onDone={changed} /> : null}
       {open ? <SaleDialog sale={open} methods={state.data.methods} onClose={() => setOpenId(null)} onChanged={changed} /> : null}
@@ -63,22 +67,52 @@ export default function Sales() {
   );
 }
 
-function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
+/** The four tiles for one line of business, worked out the same way as the server's summary for all of them. */
+function summarize(sales) {
+  const month = today().slice(0, 7);
+  const active = sales.filter((s) => s.status === "active");
+  const thisMonth = active.filter((s) => s.sold_on.startsWith(month));
+  const add = (xs) => xs.reduce((t, x) => t + (x || 0), 0);
+  return {
+    month_count: thisMonth.length,
+    month_value: add(thisMonth.map((s) => s.total)),
+    collected_month: add(sales.flatMap((s) => s.payments).filter((p) => p.status === "active" && p.paid_on.startsWith(month)).map((p) => p.amount)),
+    outstanding: add(active.map((s) => s.balance)),
+    owing: active.filter((s) => s.balance > 0).length,
+    overdue: active.filter((s) => s.state === "overdue").length,
+    arrears: add(active.map((s) => s.arrears)),
+  };
+}
+
+const STATE_WORDS = { paid: "paid", part_paid: "part paid", unpaid: "unpaid", overdue: "overdue late", void: "void cancelled" };
+
+function SalesBody({ data, onOpen, onNew, filter, setFilter, line, setLine }) {
   const biz = useBiz();
   const navigate = useNavigate();
   const [view, setView] = useState("invoices");
   const [query, setQuery] = useState("");
-  const { sales, summary } = data;
-  const q = query.trim().toLowerCase();
-  const matches = (...xs) => !q || xs.some((x) => x && String(x).toLowerCase().includes(q));
+  const { sales } = data;
+  const lines = lineOptions(biz, sales.map((s) => s.kind));
+  const inLine = (s) => line === "all" || !lines.length || s.kind === line;
+  const lineSales = sales.filter(inLine);
+  const summary = line === "all" || !lines.length ? data.summary : summarize(lineSales);
+  const matches = useMemo(() => searcher(query), [query]);
+  const searching = !!query.trim();
 
-  const receipts = useMemo(() => sales
-    .flatMap((s) => s.payments.map((p) => ({ ...p, invoice_no: s.invoice_no, customer_name: s.customer_name, summary: s.summary })))
-    .sort((a, b) => (b.paid_on.localeCompare(a.paid_on) || b.id - a.id)), [sales]);
+  const receipts = useMemo(() => lineSales
+    .flatMap((s) => s.payments.map((p) => ({ ...p, kind: s.kind, invoice_no: s.invoice_no, customer_name: s.customer_name,
+      customer_phone: s.customer_phone, summary: s.summary, items: s.items })))
+    .sort((a, b) => (b.paid_on.localeCompare(a.paid_on) || b.id - a.id)), [lineSales]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const invoiceRows = sales.filter((s) => INVOICE_FILTERS.find((f) => f[0] === filter)[2](s)
-    && matches(s.invoice_no, s.customer_name, s.summary, s.customer_phone));
-  const receiptRows = receipts.filter((p) => matches(p.receipt_no, p.invoice_no, p.customer_name, p.reference, p.method));
+  // everything about a sale that someone might type: names, numbers, what was sold (VIN, charger no.), amounts, dates
+  const invoiceRows = lineSales.filter((s) => INVOICE_FILTERS.find((f) => f[0] === filter)[2](s)
+    && matches(s.invoice_no, s.customer_name, s.customer_phone, s.customer_email, s.summary, s.notes, s.created_by,
+      s.items.map((x) => [x.description, x.details]), s.payments.map((p) => [p.receipt_no, p.reference]),
+      String(s.total), naira(s.total), s.sold_on, date(s.sold_on), STATE_WORDS[s.state], s.proforma_no));
+  const receiptRows = receipts.filter((p) => matches(p.receipt_no, p.invoice_no, p.customer_name, p.customer_phone, p.reference,
+    p.method, p.summary, p.items.map((x) => [x.description, x.details]), String(p.amount), naira(p.amount), p.paid_on, date(p.paid_on),
+    p.status === "void" ? "void" : ""));
+  const lineName = lines.find((o) => o.value === line)?.label;
 
   const invoicePager = usePager(invoiceRows);
   const receiptPager = usePager(receiptRows);
@@ -95,18 +129,42 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
       </div>
 
       <section className="card flush">
+        {lines.length ? (
+          <div className="line-switch" role="group" aria-label="Which sales">
+            {[{ value: "all", label: "Everything", icon: "grid" }, ...lines].map((o) => {
+              const n = o.value === "all" ? sales.length : sales.filter((s) => s.kind === o.value).length;
+              return (
+                <button key={o.value} type="button" className={`line-tab${line === o.value ? " on" : ""}`} aria-pressed={line === o.value}
+                  onClick={() => setLine(o.value)}>
+                  <Icon name={o.icon} size={18} /><span>{o.label}</span><span className="line-count">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div className="toolbar">
           <Segmented value={view} onChange={setView} label="Show"
-            options={[{ value: "invoices", label: "Invoices", count: sales.length }, { value: "receipts", label: "Receipts", count: receipts.length }]} />
+            options={[{ value: "invoices", label: "Invoices", count: lineSales.length }, { value: "receipts", label: "Receipts", count: receipts.length }]} />
           <div className="toolbar-filters">
             {view === "invoices" ? (
               <select className="select sm" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Which invoices">
-                {INVOICE_FILTERS.map(([v, l, test]) => <option key={v} value={v}>{l} ({sales.filter(test).length})</option>)}
+                {INVOICE_FILTERS.map(([v, l, test]) => <option key={v} value={v}>{l} ({lineSales.filter(test).length})</option>)}
               </select>
             ) : null}
-            <SearchInput value={query} onChange={setQuery} placeholder={view === "invoices" ? "Customer, invoice no" : "Customer, receipt no, reference"} />
+            <SearchInput value={query} onChange={setQuery}
+              placeholder={view === "invoices" ? "Name, phone, invoice, VIN, amount…" : "Name, receipt, reference, amount…"} />
           </div>
         </div>
+        {searching || line !== "all" ? (
+          <div className="search-note">
+            <span>
+              {view === "invoices" ? plural(invoiceRows.length, "invoice") : plural(receiptRows.length, "receipt")}
+              {line !== "all" && lineName ? <> in <b>{lineName}</b></> : null}
+              {searching ? <> matching “<b>{query.trim()}</b>”</> : null}
+            </span>
+            <button type="button" className="link-btn small" onClick={() => { setQuery(""); setLine("all"); }}>Show everything</button>
+          </div>
+        ) : null}
 
         {view === "invoices" ? (
           invoiceRows.length ? (
@@ -123,7 +181,10 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
                     <tr key={s.id} {...rowProps(() => onOpen(s.id))}>
                       <td>
                         <button type="button" className="cell-btn" onClick={() => onOpen(s.id)}>
-                          <b className="nowrap">{s.invoice_no}{s.kind === "rent" ? <span className="tag-rent">Rent</span> : null}</b>
+                          <b className="nowrap">
+                            {lines.length && line === "all" ? <Icon name={LINE_ICON[s.kind] || biz.item.icon} size={14} className="line-ico" /> : null}
+                            {s.invoice_no}{s.kind === "rent" ? <span className="tag-rent">Rent</span> : s.kind === "charger" ? <span className="tag-rent">EV charger</span> : null}
+                          </b>
                           <span className="nowrap">{date(s.sold_on)}</span>
                         </button>
                       </td>
@@ -146,7 +207,9 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
             </div>
             <Pager pager={invoicePager} label="invoices" /></>
           ) : sales.length ? (
-            <EmptyState icon="search" title="No invoices match">Try another filter or search.</EmptyState>
+            <EmptyState icon="search" title={lineSales.length ? "No invoices match" : `No ${lineName || "sales"} yet`}>
+              {lineSales.length ? "Try other words: a name, phone number, invoice or receipt number, VIN, charger number or amount." : "Switch to Everything to see the rest."}
+            </EmptyState>
           ) : (
             <div className="stack" style={{ alignItems: "center", paddingBottom: 28 }}>
               <EmptyState icon="tag" title="No sales yet">Record a sale to issue its invoice. Payments get their own receipts.</EmptyState>
@@ -159,7 +222,7 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
               <thead>
                 <tr>
                   <th>Receipt</th><th>Customer</th><th className="hide-sm">For invoice</th><th className="hide-md">Paid by</th>
-                  <th className="right">Amount</th><th>Status</th>
+                  <th className="right">Amount</th><th>Status</th><th className="right hide-sm"><span className="sr-only">Open</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -167,7 +230,10 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
                   <tr key={p.id} {...rowProps(() => navigate(biz.to(`/documents/${p.document_id}`)))}>
                     <td>
                       <Link className="cell-btn" to={biz.to(`/documents/${p.document_id}`)}>
-                        <b className="nowrap">{p.receipt_no}</b><span className="nowrap">{date(p.paid_on)}</span>
+                        <b className="nowrap">
+                          {lines.length && line === "all" ? <Icon name={LINE_ICON[p.kind] || biz.item.icon} size={14} className="line-ico" /> : null}
+                          {p.receipt_no}
+                        </b><span className="nowrap">{date(p.paid_on)}</span>
                       </Link>
                     </td>
                     <td>{p.customer_name}</td>
@@ -177,6 +243,11 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter }) {
                     <td className="hide-md small ink-2">{p.method}{p.reference ? ` · ${p.reference}` : ""}</td>
                     <td className="right num">{naira(p.amount)}</td>
                     <td><StatusChip state={p.status} /></td>
+                    <td className="right hide-sm">
+                      <Link className="btn btn-sm" to={biz.to(`/documents/${p.document_id}`)} onClick={(e) => e.stopPropagation()}>
+                        <Icon name="printer" size={14} />View / print
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -277,7 +348,7 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
   const [issued, setIssued] = useState(null);
   const [editing, setEditing] = useState(false);
   const active = s.status === "active";
-  const editable = active && s.kind !== "rent" && !s.plan.length;
+  const editable = active && s.kind === "sale" && !s.plan.length;
   const due = s.due_on && s.balance > 0 && !s.plan.length ? daysFromToday(s.due_on) : null;
 
   return (
@@ -368,7 +439,16 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
             <Icon name="edit" size={16} />Edit sale
           </button></Can>
         ) : null}
-        <Link className="btn btn-sm" to={biz.to(`/documents/${s.document_id}`)}><Icon name="printer" size={16} />Invoice</Link>
+        <Link className="btn btn-sm" to={biz.to(`/documents/${s.document_id}`)}><Icon name="file" size={16} />View / print invoice</Link>
+        {/* the latest receipt, opened the same way (each receipt also has its own button under Payments and receipts) */}
+        {(() => {
+          const last = [...s.payments].reverse().find((p) => p.status === "active");
+          return last ? (
+            <Link className="btn btn-sm" to={biz.to(`/documents/${last.document_id}`)}>
+              <Icon name="receipt" size={16} />View / print receipt{s.payments.filter((p) => p.status === "active").length > 1 ? ` ${last.receipt_no}` : ""}
+            </Link>
+          ) : null;
+        })()}
         {/* Felsmart: a vehicle sale agreement for the buyer and witnesses to sign */}
         {biz.agreements && active && s.items.some((x) => x.item_id) ? (
           <Can page="agreements" action="add"><Link className="btn btn-sm" to={biz.to(`/agreements?sale=${s.id}`)}><Icon name="edit" size={16} />Sale agreement</Link></Can>
@@ -393,7 +473,7 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
         <VoidForm what={s.kind === "rent" ? "Rent bill" : "Sale"} post={biz.api(`/sales/${s.id}/void`)} onCancel={() => setMode(null)}
           warning={s.kind === "rent"
             ? "The invoice and its receipts are marked void, and that rent period can be billed again."
-            : `The invoice and all its receipts are marked void, and the ${biz.item.many} go back into stock. The numbers are never reused.`}
+            : `The invoice and all its receipts are marked void, and the ${s.kind === "charger" ? "chargers" : biz.item.many} go back into stock. The numbers are never reused.`}
           onDone={() => { setMode(null); setIssued(null); onChanged(); }} />
       ) : null}
 
@@ -409,6 +489,9 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
                 </span>
                 <b className="num small">{naira(p.amount)}</b>
                 <StatusChip state={p.status} />
+                <Link className="btn btn-sm" to={biz.to(`/documents/${p.document_id}`)} aria-label={`View or print receipt ${p.receipt_no}`}>
+                  <Icon name="printer" size={14} />View / print
+                </Link>
                 {p.status === "active" && active ? (
                   <Can page="sales" action="delete"><button type="button" className="btn btn-sm btn-danger-outline" onClick={() => setMode({ voidPayment: p.id })}
                     aria-label={`Void receipt ${p.receipt_no}`}>
@@ -420,12 +503,57 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
           </ul>
         ) : <span className="muted small">No payments yet.</span>}
         {mode?.voidPayment ? (
-          <VoidForm what="Receipt" post={biz.api(`/payments/${mode.voidPayment}/void`)} onCancel={() => setMode(null)}
-            warning="Use this when money didn't arrive or was entered wrongly. The amount goes back onto the balance."
-            onDone={() => { setMode(null); setIssued(null); onChanged(); }} />
+          <ReceiptVoid sale={s} payment={s.payments.find((p) => p.id === mode.voidPayment)} itemWord={s.kind === "charger" ? "chargers" : biz.item.many}
+            onCancel={() => setMode(null)} onDone={() => { setMode(null); setIssued(null); onChanged(); }} />
         ) : null}
       </Section>
     </Dialog>
+  );
+}
+
+/**
+ * Voiding a receipt: either only that payment (the money didn't arrive; the sale stands and is owed again), or the
+ * whole sale (it didn't happen: invoice and every receipt void, and what was sold goes back into stock).
+ */
+function ReceiptVoid({ sale: s, payment: p, itemWord, onCancel, onDone }) {
+  const biz = useBiz();
+  const [reason, setReason] = useState("");
+  const [whole, setWhole] = useState(null);   // null: not chosen yet; false: this receipt; true: the whole sale
+  const { busy, error, save } = useSave(onDone);
+  const rent = s.kind === "rent";
+  function submit(e) {
+    e.preventDefault();
+    if (whole) save(biz.api(`/sales/${s.id}/void`), { reason }, `${s.invoice_no} voided. ${rent ? "" : "Stock returned."}`);
+    else save(biz.api(`/payments/${p.id}/void`), { reason }, `Receipt ${p.receipt_no} voided.`);
+  }
+  return (
+    <form className="confirm-box" onSubmit={submit}>
+      <p><b>What should be cancelled?</b></p>
+      <div className="stack-sm">
+        <label className="void-option">
+          <input type="radio" name="void-what" checked={whole === false} onChange={() => setWhole(false)} />
+          <span><b>Only receipt {p.receipt_no}</b> ({naira(p.amount)})<br />
+            <span className="muted small">The money didn't arrive or was entered wrongly. The sale stays, and {naira(p.amount)} goes back onto what the customer owes.</span></span>
+        </label>
+        <label className="void-option">
+          <input type="radio" name="void-what" checked={whole === true} onChange={() => setWhole(true)} />
+          <span><b>The whole sale, {s.invoice_no}</b><br />
+            <span className="muted small">The sale didn't happen. The invoice and all its receipts are voided{rent ? ", and the rent period can be billed again." : `, and the ${itemWord} go back into stock.`}</span></span>
+        </label>
+      </div>
+      <FormError>{error}</FormError>
+      <label className="field">
+        <span className="field-label">Reason (kept on record)</span>
+        <input className="input sm" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={240}
+          placeholder={whole ? "e.g. Customer cancelled the order" : "e.g. Customer's bank reversed the transfer"} />
+      </label>
+      <div className="row wrap">
+        <button className="btn btn-danger btn-sm" type="submit" disabled={busy || whole === null || !reason.trim()}>
+          {busy ? <Spinner /> : <Icon name="ban" size={16} />}{whole ? `Void ${s.invoice_no} and its receipts` : whole === false ? `Void receipt ${p.receipt_no}` : "Void"}
+        </button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel} disabled={busy}>Keep it</button>
+      </div>
+    </form>
   );
 }
 

@@ -20,8 +20,13 @@ export default function Dialog({ title, onClose, children, width = 480, closeOnO
   useEffect(() => {
     const me = {};
     stack.push(me);
-    // Keep focus on a field inside the dialog that asked for it (autoFocus); otherwise focus the close button.
-    if (!boxRef.current?.contains(document.activeElement)) closeRef.current?.focus();
+    // Start typing in the dialog's first field (or the one that asked for it with autoFocus). Only a dialog with no
+    // fields focuses the close button, so a space typed straight away can't close a form and lose what was typed.
+    if (!boxRef.current?.contains(document.activeElement) || document.activeElement === closeRef.current) {
+      const field = boxRef.current?.querySelector(
+        "form input:not([type=hidden]):not([disabled]):not([readonly]), form textarea:not([disabled]), form select:not([disabled])");
+      (field || closeRef.current)?.focus();
+    }
     const onKey = (e) => { if (e.key === "Escape" && stack[stack.length - 1] === me) onCloseRef.current(); };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;

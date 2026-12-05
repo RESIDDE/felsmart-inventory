@@ -141,24 +141,50 @@ function InvoiceBody({ d, kind }) {
 }
 
 function ReceiptBody({ d }) {
-  const what = d.items.map((x) => x.description).join(", ");
+  // receipts made before quantities were stored have the quantity in the description already
+  const lineName = (x) => (x.qty != null && x.qty !== 1 ? `${x.description} × ${x.qty}` : x.description);
+  const what = d.items.map(lineName).join(", ");
+  const counted = d.items.some((x) => x.qty != null && x.qty !== 1);
+  const subtotal = d.subtotal ?? d.items.reduce((t, x) => t + x.amount, 0);
   return (
     <>
       <div className="paper-receipt">
         <dl className="receipt-lines">
-          <div><dt>Received from</dt><dd><b>{d.customer.name}</b>{d.customer.phone ? `  ·  ${d.customer.phone}` : ""}</dd></div>
+          <div><dt>Issued to</dt><dd><b>{d.customer.name}</b>{d.customer.phone ? `  ·  ${d.customer.phone}` : ""}</dd></div>
           <div><dt>The sum of</dt><dd>{amountInWords(d.amount)}</dd></div>
           <div><dt>Being payment for</dt><dd>{what} (invoice {d.invoice_no} of {date(d.sold_on)})</dd></div>
           <div><dt>Paid by</dt><dd>{d.method}{d.reference ? `  ·  Ref ${d.reference}` : ""}</dd></div>
           {d.note ? <div><dt>Note</dt><dd>{d.note}</dd></div> : null}
         </dl>
         <div className="receipt-amount">
-          <span>Amount received</span>
+          <span>Amount paid</span>
           <b>{naira(d.amount)}</b>
         </div>
       </div>
+      <table className="paper-table receipt-items">
+        <thead>
+          <tr>
+            <th className="n">#</th><th>Item</th>
+            {counted ? <><th className="right">Qty</th><th className="right">Price</th></> : null}
+            <th className="right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.items.map((x, i) => (
+            <tr key={i}>
+              <td className="n">{i + 1}</td>
+              <td><b>{x.description}</b>{x.details ? <small>{x.details}</small> : null}</td>
+              {counted ? <><td className="right">{units(x.qty ?? 1, x.unit)}</td><td className="right">{naira(x.unit_price ?? x.amount)}</td></> : null}
+              <td className="right">{naira(x.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <dl className="paper-totals receipt-account">
-        <div><dt>Invoice total</dt><dd>{naira(d.invoice_total)}</dd></div>
+        {d.discount || d.vat ? <div><dt>Subtotal</dt><dd>{naira(subtotal)}</dd></div> : null}
+        {d.discount ? <div><dt>Discount</dt><dd>-{naira(d.discount)}</dd></div> : null}
+        {d.vat ? <div><dt>VAT ({d.vat_rate}%) included</dt><dd>{naira(d.vat)}</dd></div> : null}
+        <div><dt>Invoice total{d.vat ? " (with VAT)" : ""}</dt><dd>{naira(d.invoice_total)}</dd></div>
         <div><dt>Paid before this receipt</dt><dd>{naira(d.paid_before)}</dd></div>
         <div><dt>Paid to date</dt><dd>{naira(d.paid_to_date)}</dd></div>
         <div className="grand"><dt>Balance</dt><dd>{d.balance > 0 ? naira(d.balance) : "Paid in full"}</dd></div>

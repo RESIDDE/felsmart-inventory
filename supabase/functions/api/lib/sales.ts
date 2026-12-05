@@ -224,6 +224,9 @@ export async function createSale(con: Db, now: Now, biz: Business, body: any, pr
 export async function editSale(con: Db, now: Now, biz: Business, saleId: number, body: any) {
   const s = await saleRow(con, saleId);
   if (s.status === "void") throw new AppError("This sale has been voided, so it can't be changed.");
+  if (s.kind === "charger") {
+    throw new AppError("This is an EV charger sale. To change it, void it and record it again on the EV chargers page.");
+  }
   if (s.kind !== "sale") throw new AppError("A rent bill can't be edited. Void it and bill the period again.");
   if ((await planRows(con, saleId)).length) {
     throw new AppError("This sale is on an instalment plan, so it can't be edited. Void it and record it again.");
@@ -287,7 +290,9 @@ export async function recordPayment(con: Db, now: Now, saleId: number, body: any
   const data = {
     customer: customerOf(s),
     invoice_no: s.invoice_no, invoice_total: s.total, sold_on: s.sold_on,
-    items: items.map((x) => ({ description: lineText(x), details: x.details, amount: x.amount })),
+    items: items.map((x) => ({ description: x.description, details: x.details, qty: x.qty, unit: x.unit, unit_price: x.unit_price,
+      amount: x.amount })),
+    subtotal: s.subtotal, discount: s.discount, vat_rate: s.vat_rate, vat: s.vat,
     amount, method, reference, note,
     paid_before: paidBefore, paid_to_date: paidBefore + amount, balance: balance - amount,
     next_due: plan.length ? nextDue : null,
