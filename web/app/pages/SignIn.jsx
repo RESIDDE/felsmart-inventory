@@ -41,7 +41,7 @@ export default function SignIn() {
   return (
     <AuthLayout
       heading="Run the group."
-      text="Felsmart, FEL Sunny, FEL Agro and FEL Properties: stock, sales, invoices, receipts and expenses for each business, from one sign-in."
+      text="Felsmart, Felsunny Technology Ltd, FEL Agro and FEL Properties: stock, sales, invoices, receipts and expenses for each business, from one sign-in."
       points={["Switch between businesses in one tap", "Each company keeps its own records and letterhead", "Invoices and receipts numbered and archived"]}
     >
       <AuthHeading title="Staff sign in" text="Use the username and password your admin gave you." />

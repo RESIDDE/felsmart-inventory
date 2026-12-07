@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import Icon from "../shared/components/Icon.jsx";
 import BizMark from "./components/BizMark.jsx";
@@ -44,6 +44,44 @@ function useBadges(biz, pathname, version) {
   return badges;
 }
 
+// the side rail's buttons: 60 px each, 12 px apart (measured from the page when it's drawn)
+const RAIL_STEP = 72;
+
+/** How many of the side rail's page buttons fit in its height; the rest go behind a More button at the bottom. */
+function useRailFit(ref, total) {
+  const [fit, setFit] = useState(total);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      // the real button size and gap (they're smaller on short screens), else the usual 60 + 12
+      const first = el.querySelector(".rail-btn");
+      const css = getComputedStyle(el);
+      const gap = parseFloat(css.rowGap) || 12;
+      const step = first ? first.offsetHeight + gap : RAIL_STEP;
+      const room = el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      const n = Math.floor((room + gap) / step);
+      // all of them, or all but the More button's place (keep at least a few, the rail scrolls below that)
+      setFit(n >= total ? total : Math.max(3, n - 1));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, total]);
+  return fit;
+}
+
+/** The rail's name labels sit outside the rail, so they're placed on the screen (the rail itself can scroll and would
+ *  cut them off): put the hovered or focused button's label beside it. */
+function placeTip(e) {
+  const btn = e.target.closest?.(".rail-btn");
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  btn.style.setProperty("--tip-x", `${r.right + 14}px`);
+  btn.style.setProperty("--tip-y", `${r.top + r.height / 2}px`);
+}
+
 export default function Layout({ children }) {
   const staff = useStaff();
   const biz = useBiz();
@@ -52,6 +90,11 @@ export default function Layout({ children }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const badges = useBadges(biz, pathname, staff.version);
+  const railNav = useRef(null);
+  const railFit = useRailFit(railNav, biz.nav.length);
+  const railShown = biz.nav.slice(0, railFit);
+  const railRest = biz.nav.slice(railFit);
+  const [railMore, setRailMore] = useState(false);
   const page = pathname.split("/")[2] || "";
   const current = biz.nav.find((n) => n.to === page);
   const pageName = current ? current.short || current.label : page === "documents" ? "Document" : "";
@@ -72,7 +115,7 @@ export default function Layout({ children }) {
     rememberBusiness(biz.key);
   }, [biz.key]);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); setRailMore(false); }, [pathname]);
   // every print goes in the audit log; pages showing a document say which one (see setPrintSubject)
   useEffect(() => watchPrinting(() => {
     const [, business, page] = window.location.pathname.split("/");
@@ -93,12 +136,17 @@ export default function Layout({ children }) {
 
   return (
     <div className="a-shell">
-      <aside className="a-rail" aria-label="Main navigation">
+      <aside className="a-rail" aria-label="Main navigation" onPointerOver={placeTip} onFocus={placeTip}>
         <button type="button" className="logo-mark rail-btn" onClick={() => setSwitching(true)} aria-label={`${biz.name}: switch business`}>
           <BizMark biz={biz} size={biz.mark ? 44 : 41} />
           <span className="rail-tip">Switch business</span>
         </button>
-        <nav className="a-rail-nav">{biz.nav.map((n) => navItem(n))}</nav>
+        <nav className="a-rail-nav" ref={railNav}>
+          {railShown.map((n) => navItem(n))}
+          {railRest.length ? (
+            <RailMore items={railRest} badges={badges} page={page} open={railMore} onOpen={setRailMore} />
+          ) : null}
+        </nav>
         <div className="a-rail-foot">
           <button className="circle rail-btn" type="button" onClick={staff.signOut} aria-label="Sign out">
             <Icon name="logout" size={20} /><span className="rail-tip">Sign out</span>
@@ -161,5 +209,56 @@ export default function Layout({ children }) {
       ) : null}
       {switching ? <Switcher onClose={() => setSwitching(false)} /> : null}
     </div>
+  );
+}
+
+/** The side rail's last button when not every page fits: opens the other pages in a panel beside the rail. */
+function RailMore({ items, badges, page, open, onOpen }) {
+  const biz = useBiz();
+  const btn = useRef(null);
+  const panel = useRef(null);
+  const [pos, setPos] = useState(null);
+  const here = items.some((n) => n.to === page);
+  const waiting = items.reduce((t, n) => t + (n.count ? badges[n.count] || 0 : 0), 0);
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    // beside the button, its bottom level with the button's (and never off the top of the screen)
+    setPos({ left: r.right + 16, bottom: Math.max(16, window.innerHeight - r.bottom) });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!panel.current?.contains(e.target) && !btn.current?.contains(e.target)) onOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") { onOpen(false); btn.current?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [open, onOpen]);
+
+  return (
+    <>
+      <button ref={btn} type="button" className={`circle rail-btn${here || open ? " active" : ""}`} aria-expanded={open}
+        aria-haspopup="true" onClick={() => onOpen(!open)} aria-label={`More pages (${items.length})`}>
+        <Icon name={open ? "x" : "menu"} size={21} />
+        {waiting && !open ? <span className="rail-badge">{waiting}</span> : null}
+        {open ? null : <span className="rail-tip">More pages</span>}
+      </button>
+      {open && pos ? (
+        <nav ref={panel} className="rail-flyout" style={{ left: pos.left, bottom: pos.bottom }} aria-label="More pages">
+          {items.map((n) => {
+            const count = n.count ? badges[n.count] : 0;
+            return (
+              <NavLink key={n.to} to={biz.to(`/${n.to}`)} className="more-item" onClick={() => onOpen(false)}>
+                <span className="circle"><Icon name={n.icon} size={20} /></span>
+                <span className="grow">{n.label}</span>
+                {count ? <span className="rail-badge static">{count}</span> : null}
+              </NavLink>
+            );
+          })}
+        </nav>
+      ) : null}
+    </>
   );
 }

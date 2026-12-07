@@ -1,5 +1,6 @@
 // Customers: everyone the business sells to or quotes, what they've bought, and what they owe.
-// Shared by any business that lists "customers" in its pages (Felsmart for now).
+// Shared by any business that lists "customers" in its pages (Felsmart and Felsunny). A customer can be shared with
+// another business in the group: it gets its own copy, so it can sell to them and put them on its documents.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "../../shared/components/Icon.jsx";
@@ -7,10 +8,15 @@ import { Avatar, EmptyState, FormError, Spinner } from "../../shared/components/
 import { date, dateTime, initials, naira, nairaShort, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../business.jsx";
+import { BUSINESS_LIST } from "../../businesses/index.js";
+import { api } from "../../shared/lib/api.js";
+import { useToast } from "../../shared/components/Toast.jsx";
 import { ActionButton, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section, PagedList } from "../components/common.jsx";
 import { BLANK_CUSTOMER, CustomerFields, recordOf } from "../components/CustomerPicker.jsx";
 import Dialog from "../components/Dialog.jsx";
-import { useStaff } from "../session.jsx";
+import { canDo, useStaff } from "../session.jsx";
+
+const BIZ_NAME = Object.fromEntries(BUSINESS_LIST.map((b) => [b.key, b.name]));
 
 const FILTERS = [
   ["all", "All", () => true],
@@ -52,6 +58,7 @@ export default function Customers() {
 }
 
 function CustomerBook({ data, onOpen }) {
+  const biz = useBiz();
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const { customers, summary } = data;
@@ -91,11 +98,11 @@ function CustomerBook({ data, onOpen }) {
                     <td>
                       <button type="button" className="cell-btn person-cell" onClick={() => onOpen(c.id)}>
                         <Avatar initials={initials(c.name)} size={34} tone={c.kind === "company" ? "ink" : ""} />
-                        <span className="stack-sm"><b>{c.name}</b><span>{c.customer_no} · {c.kind === "company" ? "Company" : "Individual"}</span></span>
+                        <span className="stack-sm"><b>{c.name}</b><span>{c.customer_no} · {c.kind === "company" ? "Company" : "Individual"}{c.shared_from ? ` · from ${BIZ_NAME[c.shared_from.split(":")[0]] || "another business"}` : ""}</span></span>
                       </button>
                     </td>
                     <td className="hide-sm small">{c.phone || "—"}{c.email ? <span className="cell-sub">{c.email}</span> : null}</td>
-                    <td className="right num hide-md">{c.items ? plural(c.items, "vehicle") : c.open_proformas ? <span className="muted small">quoted</span> : "—"}</td>
+                    <td className="right num hide-md">{c.items ? plural(c.items, biz.key === "felsmart" ? "vehicle" : "item") : c.open_proformas ? <span className="muted small">quoted</span> : "—"}</td>
                     <td className="right num">{c.spent ? naira(c.spent) : <span className="muted">—</span>}</td>
                     <td className={`right num${c.overdue ? " bad-text" : ""}`}>{c.owing ? naira(c.owing) : <span className="muted">Nil</span>}
                       {c.overdue ? <span className="cell-sub bad-text">{naira(c.overdue)} late</span> : null}</td>
@@ -119,8 +126,9 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
   const navigate = useNavigate();
   const state = usePolling(biz.api(`/customers/${id}`), 60000);
   const changed = () => { state.reload(); onChanged(); };
+  const [sharing, setSharing] = useState(false);
   return (
-    <Dialog title={state.data?.name || "Customer"} onClose={onClose} width={780}>
+    <Dialog title={state.data?.name || "Customer"} onClose={onClose} width={780} closeOnOutside={!sharing}>
       <Loaded state={state} blocks={[60, 160, 200]}>
         {(c) => (
           <>
@@ -132,7 +140,20 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
               <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(biz.to(`/sales?customer=${c.id}`))}><Icon name="tag" size={16} />New sale</button>
               <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?customer=${c.id}`))}><Icon name="clipboard" size={16} />New proforma</button>
               <Can page="customers" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(c)}><Icon name="edit" size={16} />Edit</button></Can>
+              <Can page="customers" action="edit"><button type="button" className="btn btn-sm" onClick={() => setSharing(true)} disabled={sharing}><Icon name="link" size={16} />Share with…</button></Can>
             </div>
+            {sharing ? <ShareBox c={c} onClose={() => setSharing(false)} onDone={() => { setSharing(false); changed(); }} /> : null}
+            {c.shared?.length ? (
+              <div className="shared-note">
+                <Icon name="link" size={16} />
+                <span className="small">
+                  {c.shared.filter((x) => x.from).map((x) => <span key={x.business}>Shared from <b>{x.name}</b>{x.customer_no ? ` (${x.customer_no})` : ""}. </span>)}
+                  {c.shared.some((x) => !x.from) ? <>Also a customer of {c.shared.filter((x) => !x.from).map((x, i, a) => (
+                    <span key={x.business}><b>{x.name}</b> ({x.customer_no}){i < a.length - 2 ? ", " : i === a.length - 2 ? " and " : ""}</span>))}.</> : null}
+                  {" "}Each business keeps its own copy: an edit here doesn't change theirs.
+                </span>
+              </div>
+            ) : null}
             <div className="money-grid">
               <div><span>Bought</span><b className="num">{naira(c.spent)}</b></div>
               <div><span>Paid</span><b className="num">{naira(c.paid)}</b></div>
@@ -194,6 +215,60 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
         )}
       </Loaded>
     </Dialog>
+  );
+}
+
+/** Pick the other businesses to share this customer with: only those where this person may add customers. */
+function ShareBox({ c, onClose, onDone }) {
+  const biz = useBiz();
+  const staff = useStaff();
+  const toast = useToast();
+  const already = new Set((c.shared || []).map((x) => x.business));
+  const targets = BUSINESS_LIST.filter((b) => b.key !== biz.key && staff.businesses.some((x) => x.key === b.key)
+    && canDo(staff, b.key, b.nav.some((n) => n.to === "customers") ? "customers" : "sales", "add"));
+  const [picked, setPicked] = useState(() => targets.filter((b) => !already.has(b.key)).slice(0, 1).map((b) => b.key));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const flip = (key) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
+
+  async function share(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api.post(biz.api(`/customers/${c.id}/share`), { to: picked });
+      const said = r.results.map((x) => (x.already ? `already with ${x.name} (${x.customer_no})` : `shared with ${x.name} as ${x.customer_no}`));
+      toast.success(`${c.name}: ${said.join("; ")}.`);
+      onDone();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="inset-form" onSubmit={share}>
+      <span className="field-label">Share {c.name} with</span>
+      {targets.length ? (
+        <div className="share-targets">
+          {targets.map((b) => (
+            <label key={b.key} className={`share-target${picked.includes(b.key) ? " on" : ""}`} style={{ "--biz": b.color }}>
+              <input type="checkbox" checked={picked.includes(b.key)} onChange={() => flip(b.key)} />
+              <span className="biz-dot" aria-hidden="true" />
+              <span className="stack-sm grow"><b>{b.name}</b><span className="muted xsmall">{already.has(b.key) ? "Already a customer there" : b.tagline}</span></span>
+            </label>
+          ))}
+        </div>
+      ) : <span className="muted small">You can't add customers in the other businesses. Ask your admin.</span>}
+      <p className="muted xsmall" style={{ margin: 0 }}>They get their own copy of these details, with their own customer number, so they can sell to {c.name} and
+        put them on their invoices and receipts. Someone already on their list (same phone or email) isn't added twice.</p>
+      <FormError>{error}</FormError>
+      <div className="row wrap">
+        <button className="btn btn-primary btn-sm" type="submit" disabled={busy || !picked.length}>{busy ? <Spinner /> : <Icon name="link" size={16} />}Share</button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

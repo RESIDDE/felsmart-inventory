@@ -9,7 +9,7 @@ import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, useCan } from "../business.jsx";
 import { auditEvent, setPrintSubject } from "../../shared/lib/audit.js";
 import { KIND_LABEL, Loaded, PageHeader, Toggle } from "../components/common.jsx";
-import DocumentPaper, { banksOn } from "../components/DocumentPaper.jsx";
+import DocumentPaper, { banksOn, SHOW_ALL } from "../components/DocumentPaper.jsx";
 
 /** One archived invoice, receipt or proforma, ready to print or save as PDF. */
 export default function DocumentPage() {
@@ -43,6 +43,7 @@ export default function DocumentPage() {
       <Loaded state={state} blocks={[900]}>
         {(d) => (
           <div className={`doc-page${canPrint ? "" : " no-print"}`}>
+            {canPrint ? <ShowPanel doc={d} onDone={state.reload} /> : null}
             <MissingDetails doc={d} />
             {d.kind === "receipt" && can("sales", "send") ? <SharePanel doc={d} onDone={state.reload} /> : null}
             <DocumentPaper doc={d} signed={d.share?.signed ? d.share : null} />
@@ -50,6 +51,78 @@ export default function DocumentPage() {
         )}
       </Loaded>
     </>
+  );
+}
+
+/** On screen only: switch the stamp and the company signature on or off, and tick which bank accounts print, for this
+ *  document. Saved on the document, so a reprint, a PDF and the customer's link all show the same. */
+function ShowPanel({ doc, onDone }) {
+  const biz = useBiz();
+  const toast = useToast();
+  const fromDoc = () => ({ ...SHOW_ALL, banks: [], ...doc.show });
+  const [show, setShow] = useState(fromDoc);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const key = JSON.stringify(doc.show || {});
+  useEffect(() => setShow(fromDoc()), [key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const live = doc.status !== "void";
+  const accounts = doc.banks_all || [];
+
+  async function save(change, next, message) {
+    const before = show;
+    setShow(next);   // show it at once; put it back if the save fails
+    setBusy(true);
+    setError("");
+    try {
+      await api.post(biz.api(`/documents/${doc.id}/show`), change);
+      toast.success(message);
+      await onDone();
+    } catch (e) {
+      setShow(before);
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const flip = (k, on, word) => save({ [k]: on }, { ...show, [k]: on }, `${word} ${on ? "on" : "off"} for ${doc.number}.`);
+  function tick(number, on) {
+    const banks = accounts.map((a) => a.account_number).filter((n) => (n === number ? on : show.banks.includes(n)));
+    const a = accounts.find((x) => x.account_number === number);
+    save({ banks }, { ...show, banks, bank: banks.length > 0 },
+      `${a.bank_name} ${a.account_number} ${on ? "added to" : "taken off"} ${doc.number}.`);
+  }
+
+  if (!live && !accounts.length) return null;
+  return (
+    <div className="card show-card" aria-busy={busy}>
+      <span className="field-label">On this {KIND_LABEL[doc.kind].toLowerCase()}</span>
+      {live ? (
+        <div className="row wrap show-toggles">
+          <Toggle small checked={!!show.stamp} label="Company stamp" onChange={(on) => flip("stamp", on, "Stamp")} />
+          {doc.has_signature ? <Toggle small checked={!!show.signature} label="Company signature" onChange={(on) => flip("signature", on, "Company signature")} /> : null}
+        </div>
+      ) : null}
+      <div className="show-banks">
+        <span className="muted xsmall">Bank accounts to print{accounts.length > 1 ? ": tick the ones you want" : ""}</span>
+        {accounts.length ? (
+          <div className="show-bank-list">
+            {accounts.map((a) => {
+              const on = show.banks.includes(a.account_number);
+              return (
+                <label key={a.account_number} className={`show-bank${on ? " on" : ""}`}>
+                  <input type="checkbox" checked={on} disabled={busy} onChange={(e) => tick(a.account_number, e.target.checked)} />
+                  <span className="stack-sm"><b>{a.bank_name}</b><span className="mono small">{a.account_number}</span>
+                    <span className="muted xsmall">{a.account_name}</span></span>
+                </label>
+              );
+            })}
+          </div>
+        ) : (
+          <span className="small muted">No bank accounts yet. <Link to={biz.to("/settings")}>Add them in Settings</Link>, then tick the ones to print here.</span>
+        )}
+      </div>
+      <FormError>{error}</FormError>
+    </div>
   );
 }
 
@@ -61,7 +134,7 @@ function MissingDetails({ doc }) {
   const missing = [];
   if (!c.address) missing.push("address");
   if (!c.phone && !c.email) missing.push("phone or email");
-  if (doc.kind !== "receipt" && !banks.length && !doc.data.banks_hidden) missing.push("bank details");
+  if (doc.kind !== "receipt" && !banks.length && !doc.data.banks_hidden && doc.show?.bank !== false && !doc.banks_all?.length) missing.push("bank details");
   if (!missing.length) return null;
   return (
     <div className="doc-hint notice">

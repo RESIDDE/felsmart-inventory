@@ -1,7 +1,7 @@
 // Customers: the people and companies a business sells to or quotes, with what they've bought and what they owe.
 
 import { AppError, Db, nextNumber } from "./db.ts";
-import { log } from "./core.ts";
+import { BUSINESSES, log } from "./core.ts";
 import { saleList } from "./sales.ts";
 import { addDays, day, EMAIL_RE, get, isDict, Now, PHONE_RE, sum, text, ts, typedCustomer } from "./util.ts";
 
@@ -223,7 +223,90 @@ export async function customerDetail(con: Db, now: Now, id: number) {
   c.history = await con.rows("SELECT at, actor, summary FROM activity WHERE ref_type = 'customer' AND ref_id = ? " +
     "ORDER BY id DESC LIMIT 15", id);
   c.kind_label = KINDS[c.kind] ?? c.kind;
+  c.shared = await sharing(con, c);
   return c;
+}
+
+// ---------------------------------------------------------------- sharing a customer with another business
+
+/** Last ten digits of a phone number, so 0803…, +234 803… and 234803… match. */
+const phoneKey = (p: any) => String(p || "").replace(/\D/g, "").slice(-10);
+
+/** The same person or company already on another business's list: shared before, or the same phone or email. */
+async function sameIn(target: Db, link: string, c: Record<string, any>) {
+  const linked = await target.one("SELECT id, customer_no, shared_from FROM customers WHERE shared_from = ?", link);
+  if (linked) return linked;
+  const phones = [c.phone, c.alt_phone].map(phoneKey).filter((p) => p.length >= 7);
+  const email = (c.email || "").toLowerCase();
+  if (!phones.length && !email) return null;
+  for (const r of await target.rows("SELECT id, customer_no, shared_from, phone, alt_phone, email FROM customers")) {
+    if (email && (r.email || "").toLowerCase() === email) return r;
+    if ([r.phone, r.alt_phone].map(phoneKey).some((p) => p.length >= 7 && phones.includes(p))) return r;
+  }
+  return null;
+}
+
+/**
+ * Share a customer with other businesses in the group: each gets its own copy on its customer list (with its own CUS
+ * number there), so it can sell to them and put them on its invoices and receipts. Someone already on that list (shared
+ * before, or the same phone or email) isn't added twice. `canAdd`: whether this staff member may add customers there.
+ */
+export async function share(con: Db, now: Now, id: number, body: any, canAdd: (biz: string) => boolean) {
+  const c = await customer(con, id);
+  const raw = get(body, "to");
+  const to = [...new Set((Array.isArray(raw) ? raw : [raw]).map((x) => String(x || "")))].filter(Boolean);
+  if (!to.length) throw new AppError("Choose the business to share this customer with.");
+  for (const key of to) {
+    if (!(key in BUSINESSES) || key === con.schema) throw new AppError("Choose another business in the group.");
+    if (!canAdd(key)) throw new AppError(`You can't add customers in ${BUSINESSES[key].name}. Ask your admin.`, 403);
+  }
+  const from = BUSINESSES[con.schema]?.name || con.schema;
+  const link = `${con.schema}:${c.id}`;
+  const results: any[] = [];
+  for (const key of to) {
+    const target = new Db(con.shared, key);
+    target.actor = con.actor;
+    // one change at a time in that business too (the request already holds this one's lock)
+    await con.shared.tx.unsafe("SELECT pg_advisory_xact_lock(hashtext($1))", ["erp:" + key]);
+    const there = await sameIn(target, link, c);
+    if (there) {
+      if (!there.shared_from) await target.run("UPDATE customers SET shared_from = ? WHERE id = ?", link, there.id);
+      results.push({ business: key, name: BUSINESSES[key].name, customer_no: there.customer_no, already: true });
+      continue;
+    }
+    const number = await nextNumber(target, "customer", "CUS");
+    const cols = ["customer_no", ...FIELDS, "shared_from", "created_by", "created_at", "updated_at"];
+    const newId = await target.insert(`INSERT INTO customers (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+      number, ...FIELDS.map((k) => c[k] ?? null), link, con.actor, ts(now), ts(now));
+    await log(target, now, "customer.added", `Added customer ${c.name} (${number}), shared from ${from} (${c.customer_no})`, "customer", newId);
+    results.push({ business: key, name: BUSINESSES[key].name, customer_no: number, already: false });
+  }
+  const added = results.filter((r) => !r.already);
+  if (added.length) {
+    await log(con, now, "customer.shared", `Shared customer ${c.name} (${c.customer_no}) with ` +
+      added.map((r) => `${r.name} (${r.customer_no})`).join(", "), "customer", c.id);
+  }
+  return { ok: true, results };
+}
+
+/** Where this customer is shared: the business it came from, and the ones it was shared with. */
+async function sharing(con: Db, c: Record<string, any>) {
+  const out: any[] = [];
+  if (c.shared_from) {
+    const [key, srcId] = String(c.shared_from).split(":");
+    if (key in BUSINESSES) {
+      const src = await new Db(con.shared, key).one("SELECT customer_no FROM customers WHERE id = ?", Number(srcId));
+      out.push({ business: key, name: BUSINESSES[key].name, customer_no: src?.customer_no || null, from: true });
+    }
+  }
+  const link = `${con.schema}:${c.id}`;
+  for (const key of Object.keys(BUSINESSES)) {
+    if (key === con.schema || out.some((o) => o.business === key)) continue;
+    const r = await new Db(con.shared, key).one("SELECT customer_no FROM customers WHERE shared_from = ?", link);
+    if (r) out.push({ business: key, name: BUSINESSES[key].name, customer_no: r.customer_no, from: false });
+  }
+  await con.use();
+  return out;
 }
 
 export async function forForms(con: Db) {

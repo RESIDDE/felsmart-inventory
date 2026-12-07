@@ -102,7 +102,7 @@ function ArchiveList({ documents }) {
                         <span className="stack-sm">
                           <b className="nowrap">{d.number}</b>
                           <span className="nowrap">{KIND_LABEL[d.kind]}{lines.length && LINE_ICON[d.line]
-                            ? <> · <Icon name={LINE_ICON[d.line]} size={12} className="line-ico" />{d.line === "charger" ? "EV charger" : "Rent"}</> : null}</span>
+                            ? <> · <Icon name={LINE_ICON[d.line]} size={12} className="line-ico" />{d.line === "charger" ? "EV charger" : d.line === "repair" ? "Repair" : "Rent"}</> : null}</span>
                         </span>
                       </Link>
                     </td>

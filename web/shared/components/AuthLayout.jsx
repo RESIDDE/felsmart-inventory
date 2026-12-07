@@ -19,7 +19,7 @@ export default function AuthLayout({ heading, text, points = [], topRight, child
           ) : null}
         </div>
         <span className="xsmall" style={{ color: "var(--on-dark-muted)", position: "relative", zIndex: 1 }}>
-          Felsmart · FEL Sunny · FEL Agro · FEL Properties
+          Felsmart · Felsunny Technology Ltd · FEL Agro · FEL Properties
         </span>
         <span className="auth-bolt"><BrandMark size={420} /></span>
       </aside>

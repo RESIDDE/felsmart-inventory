@@ -1,5 +1,6 @@
 // Line icons on a 24px grid. Usage: <Icon name="bolt" size={20} />
 const PATHS = {
+  wrench: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.6 1.6 0 0 0 0 2.3l.9.9a1.6 1.6 0 0 0 2.3 0l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.2-.6-.6-2.2 2.3-2.7z" />,
   bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" />,
   home: (<><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></>),
   users: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14.2c3 .2 5.5 2.3 5.5 5.8" /></>),

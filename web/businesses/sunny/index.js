@@ -1,14 +1,15 @@
-// FEL Sunny: electronics and appliances.
+// Felsunny Technology Ltd (FEL Sunny): electronics and appliances.
 import { ARCHIVE, DASHBOARD, EXPENSES, PROFORMAS, SALES, SETTINGS } from "../shared.js";
 import { lazy } from "react";
 
 // Its pages load the first time they are opened.
 const Products = lazy(() => import("./Products.jsx"));
 const Purchases = lazy(() => import("./Purchases.jsx"));
+const Customers = lazy(() => import("../../app/pages/Customers.jsx"));
 
 export default {
   key: "sunny",
-  name: "FEL Sunny",
+  name: "Felsunny Technology Ltd",   // as its documents print it
   tagline: "Electronics & appliances",
   color: "#4C8DFF",
   stamp: "/brand/sunny-stamp.png",   // the company stamp on its documents (the real stamp, cut out of its paper)
@@ -24,11 +25,12 @@ export default {
   nav: [
     DASHBOARD,
     { to: "products", label: "Products", icon: "box", count: "low_stock", countLabel: "low on stock", neutral: true },
+    { to: "customers", label: "Customers", icon: "users" },
     SALES, PROFORMAS,
     { to: "purchases", label: "Purchases", icon: "truck", count: "supplier_due", countLabel: "overdue to suppliers" },
     EXPENSES, ARCHIVE, SETTINGS,
   ],
-  pages: { products: Products, purchases: Purchases },
+  pages: { products: Products, customers: Customers, purchases: Purchases },
   item: { one: "product", many: "products", page: "products", param: "product", icon: "box", pick: "Choose a product…",
     gone: "Short of stock", goneLong: "can't be filled from stock right now" },
   link: null,

@@ -39,7 +39,7 @@ function BusinessSettings({ admin }) {
           <div className="settings-grid">
             <div className="stack" style={{ gap: 20 }}>
               <p className="page-intro">Settings for <b>{biz.name}</b>: its letterhead, bank accounts, documents and expense categories. Each business in the group has its own.{admin ? " Staff logins are shared by all of them." : ""}</p>
-              <CompanyCard company={data.company} logo={data.logo} onDone={state.reload} />
+              <CompanyCard company={data.company} logo={data.logo} signature={data.signature} onDone={state.reload} />
               <BankAccountsCard accounts={data.bank_accounts} kinds={data.doc_kinds} onDone={state.reload} />
               <DocumentsCard documents={data.documents} onDone={state.reload} />
             </div>
@@ -76,7 +76,7 @@ function SaveRow({ busy, dirty, label, onUndo }) {
 
 // ---------------------------------------------------------------- company, logo, bank, documents
 
-function CompanyCard({ company, logo, onDone }) {
+function CompanyCard({ company, logo, signature, onDone }) {
   const biz = useBiz();
   const [f, setF, dirty, undo] = useDraft(company);
   const { busy, error, save } = useSave(onDone);
@@ -88,6 +88,7 @@ function CompanyCard({ company, logo, onDone }) {
         Printed at the top of every invoice, receipt and proforma.{missing ? " Add the address and a phone number so documents look complete." : ""}
       </p>
       <LogoPicker logo={logo} onDone={onDone} />
+      <SignaturePicker signature={signature} onDone={onDone} />
       <form className="form" onSubmit={(e) => { e.preventDefault(); save(biz.api("/settings/company"), f, "Company details saved."); }}>
         <FormError>{error}</FormError>
         <label className="field"><span className="field-label">Company name</span>
@@ -163,6 +164,108 @@ function LogoPicker({ logo, onDone }) {
       </div>
     </div>
   );
+}
+
+/** The company signature under the stamp on documents. Kept in the database (not with the website's files), and sent
+ *  only inside a document. Best as a PNG with a see-through background: a photo's paper is turned see-through here. */
+function SignaturePicker({ signature, onDone }) {
+  const biz = useBiz();
+  const toast = useToast();
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+
+  async function send(value, message) {
+    setBusy(true);
+    try {
+      await api.post(biz.api("/settings/signature"), { signature: value });
+      toast.success(message);
+      await onDone();
+    } catch (e) {
+      toast.error(e.message || "That image couldn't be used.");
+    } finally {
+      setBusy(false);
+      setSure(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  async function upload(file) {
+    if (!file) return;
+    try {
+      const url = await inkOnly(file);
+      await send(url, "Signature saved. Documents show it under the stamp.");
+    } catch (e) {
+      toast.error(e.message || "That image couldn't be used.");
+    }
+  }
+
+  return (
+    <div className="logo-picker">
+      <div className="logo-preview sig-preview">{signature ? <img src={signature} alt="Company signature" /> : <span className="muted xsmall">No signature</span>}</div>
+      <div className="stack-sm">
+        <span className="small">Company signature</span>
+        <span className="muted xsmall">Printed under the stamp on invoices, receipts and job cards; switch it off on any one document.
+          A photo of the signature on white paper works: the paper is made see-through.</span>
+        <div className="row wrap" style={{ marginTop: 6 }}>
+          <button type="button" className="btn btn-sm" onClick={() => input.current?.click()} disabled={busy}>
+            {busy ? <Spinner /> : <Icon name="upload" size={16} />}{signature ? "Replace signature" : "Upload signature"}
+          </button>
+          {signature ? (
+            <button type="button" className={`btn btn-ghost btn-sm${sure ? " btn-confirm" : ""}`} disabled={busy}
+              onClick={() => (sure ? send(null, "Signature removed from documents.") : (setSure(true), setTimeout(() => setSure(false), 4000)))}>
+              {sure ? "Click again to remove it" : "Remove signature"}
+            </button>
+          ) : null}
+        </div>
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
+      </div>
+    </div>
+  );
+}
+
+/** A signature photo or scan as a PNG: light paper made see-through, the ink kept, trimmed to the ink, at most 900 px wide. */
+function inkOnly(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const src = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1400 / img.width, 1400 / img.height);
+      const W = Math.max(1, Math.round(img.width * scale)), H = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(src);
+      const im = g.getImageData(0, 0, W, H), p = im.data;
+      // how dark each pixel is against the paper (the brightest tenth of the picture)
+      const lum = new Float32Array(W * H);
+      for (let i = 0; i < W * H; i++) lum[i] = 0.3 * p[i * 4] + 0.59 * p[i * 4 + 1] + 0.11 * p[i * 4 + 2];
+      const sorted = Array.from(lum).sort((a, b) => a - b);
+      const paper = sorted[Math.floor(sorted.length * 0.9)], inkL = sorted[Math.floor(sorted.length * 0.01)];
+      const already = p.some((_, i) => i % 4 === 3 && p[i] < 250);   // a PNG that's already see-through: keep it
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let i = 0; i < W * H; i++) {
+        let a = already ? p[i * 4 + 3] / 255 : Math.min(1, Math.max(0, (paper - 12 - lum[i]) / Math.max(30, (paper - inkL) * 0.6)));
+        if (a < 0.08) a = 0;
+        p[i * 4 + 3] = Math.round(a * 255);
+        if (a > 0.4) { const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 < 0) return reject(new Error("No signature found in that image. Use a clear photo on plain paper."));
+      g.putImageData(im, 0, 0);
+      const m = 8; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+      const out = document.createElement("canvas");
+      const k = Math.min(1, 900 / (x1 - x0 + 1));
+      out.width = Math.round((x1 - x0 + 1) * k); out.height = Math.round((y1 - y0 + 1) * k);
+      out.getContext("2d").drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, out.width, out.height);
+      let url = out.toDataURL("image/png");
+      if (url.length > 380000) url = out.toDataURL("image/webp", 0.9);
+      if (url.length > 380000) return reject(new Error("That signature image is too large. Try a smaller photo."));
+      return resolve(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); reject(new Error("That file isn't an image the browser can read.")); };
+    img.src = src;
+  });
 }
 
 function shrink(file) {

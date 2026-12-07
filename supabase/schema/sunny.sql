@@ -299,3 +299,10 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_stock_moves_product ON stock_moves(product_id);
+
+-- What prints on a document besides what was issued (stamp, company signature, bank details), as JSON; empty = all on.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS show_opts TEXT;
+
+-- A customer shared from another business in the group: "<business>:<its id there>".
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS shared_from TEXT;
+CREATE INDEX IF NOT EXISTS ix_customers_shared ON customers(shared_from);

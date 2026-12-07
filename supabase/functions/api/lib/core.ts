@@ -10,7 +10,7 @@ export const PAYMENT_METHODS = ["Bank transfer", "Cash", "POS", "Cheque"];
 
 export const BUSINESSES: Record<string, { name: string; company: string; tagline: string }> = {
   felsmart: { name: "Felsmart", company: "Felsmart New Energy Mobility Ltd.", tagline: "Vehicle dealership" },
-  sunny: { name: "FEL Sunny", company: "FEL Sunny", tagline: "Electronics & appliances" },
+  sunny: { name: "Felsunny Technology Ltd", company: "Felsunny Technology Ltd", tagline: "Electronics & appliances" },
   agro: { name: "FEL Agro", company: "FEL Agro", tagline: "Farming & produce" },
   properties: { name: "FEL Properties", company: "FEL Properties", tagline: "Land, houses & rentals" },
 };
@@ -168,6 +168,12 @@ export async function categories(con: Db): Promise<string[]> {
   return ["Other"];
 }
 
+/** The company signature printed under the stamp (a transparent PNG/WebP data: URL), kept in the database rather than
+ *  with the code, so it's only ever sent inside a document to someone allowed to see it. */
+export async function companySignature(con: Db) {
+  return (await getSetting(con, "company_signature")) || null;
+}
+
 export async function logo(con: Db) {
   return (await getSetting(con, "company_logo")) || null;
 }
@@ -255,6 +261,24 @@ export async function updateLogo(con: Db, now: Now, body: any) {
   return { ok: true, logo: value };
 }
 
+export async function updateSignature(con: Db, now: Now, body: any) {
+  const value = get(body, "signature");
+  if (!value) {
+    await con.run("DELETE FROM app_settings WHERE key = 'company_signature'");
+    if (con.settingsCache) delete con.settingsCache["company_signature"];
+    await log(con, now, "settings.signature", "Removed the company signature");
+    return { ok: true, signature: null };
+  }
+  // PNG or WebP only: they keep the see-through background, so the signature sits on the line like ink
+  if (typeof value !== "string" || !/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) {
+    throw new AppError("Upload the signature as a PNG or WebP with a see-through background.");
+  }
+  if (value.length > MAX_LOGO_CHARS) throw new AppError("That signature image is too large. Use one under 300 KB.");
+  await putSetting(con, "company_signature", value);
+  await log(con, now, "settings.signature", "Uploaded the company signature");
+  return { ok: true, signature: value };
+}
+
 // ---------------------------------------------------------------- the archive of issued documents
 
 const KIND_LABEL: Record<string, string> = { invoice: "Invoice", receipt: "Receipt", proforma: "Proforma invoice" };
@@ -318,8 +342,99 @@ export async function archiveList(con: Db) {
   };
 }
 
+/** What prints on a document besides what was issued: the company stamp, the company signature, and which bank
+ *  accounts. Stamp and signature are on unless switched off. The accounts start as issued (none on receipts, which
+ *  never printed them); any account in Settings can then be ticked on or off for that one document. */
+const SHOW_WORD: Record<string, string> = { stamp: "stamp", signature: "company signature" };
+
+type Account = { bank_name: string; account_name: string; account_number: string };
+const plain = (a: any): Account => ({ bank_name: a.bank_name, account_name: a.account_name, account_number: String(a.account_number) });
+
+/** The accounts frozen into a document when it was issued (older ones kept one, as data.bank). */
+const frozenBanks = (data: any): Account[] =>
+  (Array.isArray(data?.banks) ? data.banks : data?.bank?.account_number ? [data.bank] : []).map(plain);
+
+/** Every account that could go on this document: the ones it was issued with, then the others in Settings now. */
+async function accountsFor(con: Db, data: any) {
+  const frozen = frozenBanks(data);
+  const out = [...frozen];
+  for (const a of await bankAccounts(con)) {
+    if (a.account_number && !out.some((x) => x.account_number === String(a.account_number))) out.push(plain(a));
+  }
+  return { frozen, all: out };
+}
+
+/** The saved choices, filled in with the defaults. `banks`: the account numbers to print, in the order listed. */
+function showOf(raw: string | null, frozen: Account[], all: Account[]) {
+  let saved: Record<string, any> = {};
+  try { saved = raw ? JSON.parse(raw) : {}; } catch { saved = {}; }
+  const known = new Set(all.map((a) => a.account_number));
+  let banks: string[];
+  if (Array.isArray(saved.banks)) banks = saved.banks.map(String).filter((n: string) => known.has(n));
+  else if (saved.bank === false) banks = [];                       // switched off before accounts could be picked
+  else if (saved.bank === true && !frozen.length) banks = all.map((a) => a.account_number);
+  else banks = frozen.map((a) => a.account_number);
+  return {
+    stamp: typeof saved.stamp === "boolean" ? saved.stamp : true,
+    signature: typeof saved.signature === "boolean" ? saved.signature : true,
+    bank: banks.length > 0,
+    banks,
+  };
+}
+
 export async function getDocument(con: Db, docId: number) {
   const row = await con.one("SELECT * FROM documents WHERE id = ?", docId);
   if (!row) throw new AppError("That document isn't in the archive.", 404);
-  return { ...row, data: JSON.parse(row.data), logo: await logo(con) };
+  const { show_opts, ...rest } = row;
+  const data = JSON.parse(row.data);
+  const { frozen, all } = await accountsFor(con, data);
+  const show = showOf(show_opts, frozen, all);
+  const sig = await companySignature(con);
+  return { ...rest, data, logo: await logo(con), show, banks_all: all,
+    // the signature itself only when it's switched on and the document isn't void; otherwise just whether there is one
+    has_signature: !!sig, signature: sig && show.signature && row.status !== "void" ? sig : null,
+    // what prints, in the order they're listed
+    banks_shown: all.filter((a) => show.banks.includes(a.account_number)) };
+}
+
+/** On one document: switch the stamp or the company signature on or off, or choose which bank accounts print
+ *  (`banks`: account numbers; `bank`: false for none, true for the ones it was issued with, else all of them). */
+export async function setShow(con: Db, now: Now, docId: number, body: any) {
+  const row = await con.one("SELECT number, data, show_opts FROM documents WHERE id = ?", docId);
+  if (!row) throw new AppError("That document isn't in the archive.", 404);
+  const { frozen, all } = await accountsFor(con, JSON.parse(row.data));
+  const show = showOf(row.show_opts, frozen, all);
+  const changed: string[] = [];
+  for (const k of ["stamp", "signature"] as const) {
+    const v = get(body, k);
+    if (v === null) continue;   // not sent: leave it as it is
+    if (typeof v !== "boolean") throw new AppError(`Say on or off for the ${SHOW_WORD[k]}.`);
+    if (show[k] !== v) { show[k] = v; changed.push(`${SHOW_WORD[k]} ${v ? "on" : "off"}`); }
+  }
+  let banks: string[] | null = null;
+  const picked = get(body, "banks");
+  const onOff = get(body, "bank");
+  if (picked !== null) {
+    if (!Array.isArray(picked)) throw new AppError("Choose the bank accounts to print.");
+    const wanted = picked.map(String);
+    if (wanted.some((n) => !all.some((a) => a.account_number === n))) {
+      throw new AppError("That bank account isn't in Settings any more. Reload the page and choose again.");
+    }
+    banks = all.map((a) => a.account_number).filter((n) => wanted.includes(n));
+  } else if (onOff !== null) {
+    if (typeof onOff !== "boolean") throw new AppError("Say on or off for the bank account details.");
+    banks = !onOff ? [] : (frozen.length ? frozen : all).map((a) => a.account_number);
+  }
+  if (banks && banks.join() !== show.banks.join()) {
+    show.banks = banks;
+    show.bank = banks.length > 0;
+    changed.push(banks.length ? `bank accounts: ${all.filter((a) => banks!.includes(a.account_number))
+      .map((a) => `${a.bank_name} ${a.account_number.slice(-4)}`).join(", ")}` : "no bank accounts");
+  }
+  if (changed.length) {
+    await con.run("UPDATE documents SET show_opts = ? WHERE id = ?",
+      JSON.stringify({ stamp: show.stamp, signature: show.signature, banks: show.banks }), docId);
+    await log(con, now, "document.show", `${row.number}: ${changed.join(", ")}`, "document", docId);
+  }
+  return { ok: true, show };
 }

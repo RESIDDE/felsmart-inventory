@@ -190,6 +190,9 @@ SHARED.get("/customers", (c) => customers.customerList(c.con, c.now));
 SHARED.get("/customers/(\\d+)", (c) => customers.customerDetail(c.con, c.now, c.arg(1)));
 SHARED.post("/customers", (c) => customers.create(c.con, c.now, c.body));
 SHARED.post("/customers/(\\d+)", (c) => customers.update(c.con, c.now, c.arg(1), c.body));
+// share with another business in the group: it gets its own copy (needs leave to add customers there too)
+SHARED.post("/customers/(\\d+)/share", (c) => customers.share(c.con, c.now, c.arg(1), c.body,
+  (to) => !!c.me && (c.me.is_admin || access.allowed(c.me.permissions, to, access.need(to, "POST", "/customers")))));
 SHARED.post("/customers/(\\d+)/delete", (c) => customers.remove(c.con, c.now, c.arg(1)));
 
 // dashboard and company expenses
@@ -210,6 +213,8 @@ SHARED.get("/documents/(\\d+)", async (c) => {
 });
 
 // receipts sent to the customer to sign: staff make the link, the customer opens it without signing in
+// what prints on a document besides what was issued: stamp, company signature, bank details
+SHARED.post("/documents/(\\d+)/show", (c) => core.setShow(c.con, c.now, c.arg(1), c.body));
 SHARED.post("/documents/(\\d+)/share", (c) => receipts.share(c.con, c.now, c.arg(1)));
 SHARED.post("/documents/(\\d+)/share/download", (c) => receipts.setDownload(c.con, c.now, c.arg(1), c.body));
 SHARED.post("/documents/(\\d+)/share/new-link", (c) => receipts.newLink(c.con, c.now, c.arg(1)));
@@ -220,7 +225,7 @@ SHARED.post(`/public/receipts/${receipts.TOKEN}/sign`, (c) => receipts.sign(c.co
 SHARED.get("/settings", async (c) => ({
   company: await core.company(c.con), bank_accounts: await core.bankAccounts(c.con),
   doc_kinds: core.DOC_KINDS, documents: await core.documentSettings(c.con),
-  categories: await core.categories(c.con), logo: await core.logo(c.con),
+  categories: await core.categories(c.con), logo: await core.logo(c.con), signature: await core.companySignature(c.con),
   demo: await isDemo(c.con),
 }));
 SHARED.post("/settings/company", (c) => core.updateCompany(c.con, c.now, c.body));
@@ -228,6 +233,7 @@ SHARED.post("/settings/bank-accounts", (c) => core.updateBankAccounts(c.con, c.n
 SHARED.post("/settings/documents", (c) => core.updateDocuments(c.con, c.now, c.body));
 SHARED.post("/settings/categories", (c) => core.updateCategories(c.con, c.now, c.body));
 SHARED.post("/settings/logo", (c) => core.updateLogo(c.con, c.now, c.body));
+SHARED.post("/settings/signature", (c) => core.updateSignature(c.con, c.now, c.body));
 
 /** Delete this business's records and start empty. Its settings and the staff accounts are kept. */
 SHARED.post("/clear-demo", async (c) => {

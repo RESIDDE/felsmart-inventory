@@ -224,6 +224,9 @@ export async function createSale(con: Db, now: Now, biz: Business, body: any, pr
 export async function editSale(con: Db, now: Now, biz: Business, saleId: number, body: any) {
   const s = await saleRow(con, saleId);
   if (s.status === "void") throw new AppError("This sale has been voided, so it can't be changed.");
+  if (s.kind === "repair") {
+    throw new AppError("This is a repair invoice. To change it, void it, change the job on the Auto repairs page, and invoice it again.");
+  }
   if (s.kind === "charger") {
     throw new AppError("This is an EV charger sale. To change it, void it and record it again on the EV chargers page.");
   }

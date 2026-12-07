@@ -138,6 +138,8 @@
 /* the company stamp, pressed over the company's signature line: placed over the paper, so it never moves anything */
 .stamp { display: block; pointer-events: none; user-select: none; mix-blend-mode: multiply; }
 .paper-sign .paper-sign-co span { position: relative; }
+.receipt-banks p { margin: 2px 0 0; font-size: 12px; }
+.paper-sign .company-sig { position: absolute; left: 4px; bottom: -10px; height: 92px; max-width: 60%; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; pointer-events: none; user-select: none; }
 .stamp-sign { position: absolute; right: 14px; bottom: -22px; width: 116px; height: 116px; transform: rotate(-8deg); opacity: .9; }
 .agr-sign-line .stamp-agr, .agr-sign-line img.stamp-agr { position: absolute; left: auto; right: -6px; bottom: -16px; width: 86px; height: 86px; max-width: none; transform: rotate(-8deg); opacity: .9; }
 .paper-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--p-line); color: var(--p-muted); font-size: 11px; }
@@ -275,3 +277,11 @@
 
 /* someone without print access: Ctrl+P prints nothing of the document */
 @media print { .doc-page.no-print, .doc-page.no-print * { display: none !important; } }
+
+/* repair job card */
+.job-car { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; font-size: 12px; }
+.job-car div { display: flex; flex-direction: column; }
+.job-car dt { color: var(--p-muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+.job-car dd { margin: 0; color: var(--p-ink); }
+.paper-jobcard .paper-party { max-width: 420px; }
+.paper-jobcard .paper-sign div { flex-basis: 200px; }

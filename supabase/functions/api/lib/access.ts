@@ -15,11 +15,11 @@ const DOCS: Action[] = ["view", "add", "edit", "delete", "print", "send"];
 /** Each business's pages (as in its menu) and the actions that mean something on each. */
 export const PAGES: Record<string, Record<string, Action[]>> = {
   felsmart: {
-    dashboard: ["view"], vehicles: ALL, chargers: ALL, sources: ALL, customers: ALL, sales: DOCS, agreements: DOCS,
+    dashboard: ["view"], vehicles: ALL, chargers: ALL, repairs: DOCS, sources: ALL, customers: ALL, sales: DOCS, agreements: DOCS,
     proformas: ["view", "add", "edit", "delete", "print"], expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
   sunny: {
-    dashboard: ["view"], products: ALL, sales: DOCS, proformas: ["view", "add", "edit", "delete", "print"], purchases: ALL,
+    dashboard: ["view"], products: ALL, customers: ALL, sales: DOCS, proformas: ["view", "add", "edit", "delete", "print"], purchases: ALL,
     expenses: ALL, archive: ["view", "print"], settings: ["view", "edit"],
   },
   agro: {
@@ -45,6 +45,7 @@ export const PRESETS: Record<string, Preset> = {
       if (["sales", "agreements", "proformas", "customers"].includes(p)) return a.filter((x) => x !== "delete");
       if (["dashboard", "archive"].includes(p)) return a;
       if (p === "chargers") return ["view", "add"];   // they sell chargers too
+      if (p === "repairs") return ["view", "add", "edit", "print"];   // and book cars into the workshop
       if (["settings", "expenses", "purchases", "sources"].includes(p)) return [];
       return ["view"];
     }) },
@@ -99,7 +100,7 @@ const ALIAS: Record<string, string> = {
 };
 const DELETE = new Set(["delete", "void", "unsign"]);
 const SEND = new Set(["share", "new-link", "download", "sign"]);
-const ADD = new Set(["payments", "convert", "harvest", "bill", "pay", "receive", "sell"]);
+const ADD = new Set(["payments", "convert", "harvest", "bill", "pay", "receive", "sell", "invoice", "note"]);
 
 export type Need = { page: string | string[]; action: Action } | "any" | null;
 
@@ -116,6 +117,8 @@ export function need(biz: string, method: string, rest: string): Need {
   if (first === "clear-demo") return null;
   if (first === "settings") return { page: "settings", action: method === "GET" ? "view" : "edit" };
   if (first === "documents") {
+    // stamp / signature / bank details on or off: whoever may print it
+    if (method === "POST" && last === "show") return { page: ["sales", "proformas", "archive"], action: "print" };
     if (method === "POST") return { page: "sales", action: "send" };      // a receipt's signing link
     if (segs.length === 1) return { page: "archive", action: "view" };
     return { page: ["sales", "proformas", "archive", "expenses"], action: "view" };   // opening one document

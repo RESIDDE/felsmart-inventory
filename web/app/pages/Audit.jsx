@@ -24,6 +24,7 @@ const KINDS = [
   { value: "proforma", label: "Proformas" },
   { value: "agreement", label: "Agreements" },
   { value: "charger", label: "EV chargers" },
+  { value: "repair", label: "Auto repairs" },
   { value: "receipt", label: "Receipt signing links" },
   { value: "expense", label: "Expenses" },
   { value: "customer", label: "Customers" },

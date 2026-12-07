@@ -183,7 +183,8 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter, line, setLine }) {
                         <button type="button" className="cell-btn" onClick={() => onOpen(s.id)}>
                           <b className="nowrap">
                             {lines.length && line === "all" ? <Icon name={LINE_ICON[s.kind] || biz.item.icon} size={14} className="line-ico" /> : null}
-                            {s.invoice_no}{s.kind === "rent" ? <span className="tag-rent">Rent</span> : s.kind === "charger" ? <span className="tag-rent">EV charger</span> : null}
+                            {s.invoice_no}{s.kind === "rent" ? <span className="tag-rent">Rent</span> : s.kind === "charger" ? <span className="tag-rent">EV charger</span>
+                              : s.kind === "repair" ? <span className="tag-rent">Repair</span> : null}
                           </b>
                           <span className="nowrap">{date(s.sold_on)}</span>
                         </button>
@@ -473,7 +474,8 @@ function SaleDialog({ sale: s, methods, onClose, onChanged }) {
         <VoidForm what={s.kind === "rent" ? "Rent bill" : "Sale"} post={biz.api(`/sales/${s.id}/void`)} onCancel={() => setMode(null)}
           warning={s.kind === "rent"
             ? "The invoice and its receipts are marked void, and that rent period can be billed again."
-            : `The invoice and all its receipts are marked void, and the ${s.kind === "charger" ? "chargers" : biz.item.many} go back into stock. The numbers are never reused.`}
+            : s.kind === "repair" ? "The invoice and all its receipts are marked void, and the repair job opens again so its parts and labour can be corrected and invoiced again."
+              : `The invoice and all its receipts are marked void, and the ${s.kind === "charger" ? "chargers" : biz.item.many} go back into stock. The numbers are never reused.`}
           onDone={() => { setMode(null); setIssued(null); onChanged(); }} />
       ) : null}
 
@@ -538,7 +540,7 @@ function ReceiptVoid({ sale: s, payment: p, itemWord, onCancel, onDone }) {
         <label className="void-option">
           <input type="radio" name="void-what" checked={whole === true} onChange={() => setWhole(true)} />
           <span><b>The whole sale, {s.invoice_no}</b><br />
-            <span className="muted small">The sale didn't happen. The invoice and all its receipts are voided{rent ? ", and the rent period can be billed again." : `, and the ${itemWord} go back into stock.`}</span></span>
+            <span className="muted small">The sale didn't happen. The invoice and all its receipts are voided{rent ? ", and the rent period can be billed again." : s.kind === "repair" ? ", and the repair job opens again." : `, and the ${itemWord} go back into stock.`}</span></span>
         </label>
       </div>
       <FormError>{error}</FormError>

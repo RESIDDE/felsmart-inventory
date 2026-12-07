@@ -7,16 +7,17 @@ export function lineOptions(biz, kinds) {
   const all = [
     ["sale", biz.key === "properties" ? "Property sales" : name, biz.item.icon],
     ["charger", "EV chargers", "charger"],
+    ["repair", "Auto repairs", "wrench"],
     ["rent", "Rent bills", "key"],
   ];
   const present = new Set(kinds);
   // Felsmart always shows both, so the split is there before the first charger sale
-  if (biz.key === "felsmart") present.add("sale").add("charger");
+  if (biz.key === "felsmart") present.add("sale").add("charger").add("repair");
   const opts = all.filter(([k]) => present.has(k)).map(([value, label, icon]) => ({ value, label, icon }));
   return opts.length > 1 ? opts : [];
 }
 
-export const LINE_ICON = { sale: null, charger: "charger", rent: "key" };
+export const LINE_ICON = { sale: null, charger: "charger", repair: "wrench", rent: "key" };
 
 /**
  * Every word typed must appear somewhere in the record. Amounts match with or without commas and the naira sign

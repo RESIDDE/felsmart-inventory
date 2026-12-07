@@ -347,6 +347,13 @@ export function MoneyInput({ value, onChange, className = "", id, ...rest }) {
 
 /** Status labels and colours for sales, proformas, vehicles, receipts and archived documents. */
 const STATES = {
+  // auto repair jobs (Felsmart)
+  booked: ["Booked in", "neutral"],
+  in_progress: ["Being worked on", "warn"],
+  waiting_parts: ["Waiting for parts", "bad"],
+  ready: ["Ready for collection", "good"],
+  collected: ["Collected", "outline"],
+  cancelled: ["Cancelled", "outline"],
   paid: ["Paid", "good"],
   part_paid: ["Part paid", "warn"],
   unpaid: ["Unpaid", "neutral"],

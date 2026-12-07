@@ -277,3 +277,10 @@ CREATE TABLE IF NOT EXISTS produce_moves (
 );
 CREATE INDEX IF NOT EXISTS ix_produce_moves_produce ON produce_moves(produce_id);
 CREATE INDEX IF NOT EXISTS ix_produce_moves_batch ON produce_moves(batch_id);
+
+-- What prints on a document besides what was issued (stamp, company signature, bank details), as JSON; empty = all on.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS show_opts TEXT;
+
+-- A customer shared from another business in the group: "<business>:<its id there>".
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS shared_from TEXT;
+CREATE INDEX IF NOT EXISTS ix_customers_shared ON customers(shared_from);

@@ -7,6 +7,20 @@ import { useBiz } from "../business.jsx";
 
 const INK = "#1881D6";
 
+/** The company's mark on the signature line: its signature (`src`, from Settings, sent with the document) with the
+ *  stamp pressed over it. Each can be switched off; neither shows on a voided document. */
+export function CompanySign({ c, stamp = true, signature = true, src = null, className = "stamp-sign" }) {
+  const biz = useBiz();
+  return (
+    <>
+      {signature && src ? (
+        <img src={src} alt={`Signature for ${c?.name || biz.name}`} className="company-sig" draggable="false" />
+      ) : null}
+      {stamp ? <Stamp c={c} className={className} /> : null}
+    </>
+  );
+}
+
 /** `c`: the document's company details. Not shown on a voided document. */
 export default function Stamp({ c, className = "" }) {
   const biz = useBiz();
