@@ -87,8 +87,10 @@ function CompanyCard({ company, logo, signature, onDone }) {
       <p className="muted small card-note">
         Printed at the top of every invoice, receipt and proforma.{missing ? " Add the address and a phone number so documents look complete." : ""}
       </p>
-      <LogoPicker logo={logo} onDone={onDone} />
-      <SignaturePicker signature={signature} onDone={onDone} />
+      <div className="brand-assets">
+        <LogoPicker logo={logo} onDone={onDone} />
+        <SignaturePicker signature={signature} onDone={onDone} />
+      </div>
       <form className="form" onSubmit={(e) => { e.preventDefault(); save(biz.api("/settings/company"), f, "Company details saved."); }}>
         <FormError>{error}</FormError>
         <label className="field"><span className="field-label">Company name</span>
@@ -149,19 +151,19 @@ function LogoPicker({ logo, onDone }) {
   }
 
   return (
-    <div className="logo-picker">
-      <div className="logo-preview">{logo || biz.logo ? <img src={logo || biz.logo} alt="Logo on documents" /> : <Wordmark name={biz.name} color={biz.color} />}</div>
-      <div className="stack-sm">
-        <span className="small">Logo on documents</span>
-        <span className="muted xsmall">PNG, JPG or WebP. A wide logo on a transparent or white background prints best.</span>
-        <div className="row wrap" style={{ marginTop: 6 }}>
-          <button type="button" className="btn btn-sm" onClick={() => input.current?.click()} disabled={busy}>
-            {busy ? <Spinner /> : <Icon name="upload" size={16} />}Upload logo
-          </button>
-          {logo ? <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={busy}>Remove uploaded logo</button> : null}
-        </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
+    <div className="asset-tile">
+      <div className="asset-paper">{logo || biz.logo ? <img src={logo || biz.logo} alt="Logo on documents" /> : <Wordmark name={biz.name} color={biz.color} />}</div>
+      <div className="asset-text">
+        <span className="small">Logo</span>
+        <span className="muted xsmall">Top of every document. A wide PNG on a clear or white background prints best.</span>
       </div>
+      <div className="asset-actions">
+        <button type="button" className="btn btn-sm" onClick={() => input.current?.click()} disabled={busy}>
+          {busy ? <Spinner /> : <Icon name="upload" size={16} />}{logo ? "Replace" : "Upload"}
+        </button>
+        {logo ? <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={busy}>Use built-in</button> : null}
+      </div>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
     </div>
   );
 }
@@ -201,25 +203,24 @@ function SignaturePicker({ signature, onDone }) {
   }
 
   return (
-    <div className="logo-picker">
-      <div className="logo-preview sig-preview">{signature ? <img src={signature} alt="Company signature" /> : <span className="muted xsmall">No signature</span>}</div>
-      <div className="stack-sm">
-        <span className="small">Company signature</span>
-        <span className="muted xsmall">Printed under the stamp on invoices, receipts and job cards; switch it off on any one document.
-          A photo of the signature on white paper works: the paper is made see-through.</span>
-        <div className="row wrap" style={{ marginTop: 6 }}>
-          <button type="button" className="btn btn-sm" onClick={() => input.current?.click()} disabled={busy}>
-            {busy ? <Spinner /> : <Icon name="upload" size={16} />}{signature ? "Replace signature" : "Upload signature"}
-          </button>
-          {signature ? (
-            <button type="button" className={`btn btn-ghost btn-sm${sure ? " btn-confirm" : ""}`} disabled={busy}
-              onClick={() => (sure ? send(null, "Signature removed from documents.") : (setSure(true), setTimeout(() => setSure(false), 4000)))}>
-              {sure ? "Click again to remove it" : "Remove signature"}
-            </button>
-          ) : null}
-        </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
+    <div className="asset-tile">
+      <div className={`asset-paper${signature ? "" : " empty"}`}>{signature ? <img src={signature} alt="Company signature" /> : <span className="xsmall">No signature yet</span>}</div>
+      <div className="asset-text">
+        <span className="small">Signature</span>
+        <span className="muted xsmall">Under the stamp on invoices, receipts and job cards. A photo on white paper works: the paper is removed.</span>
       </div>
+      <div className="asset-actions">
+        <button type="button" className="btn btn-sm" onClick={() => input.current?.click()} disabled={busy}>
+          {busy ? <Spinner /> : <Icon name="upload" size={16} />}{signature ? "Replace" : "Upload"}
+        </button>
+        {signature ? (
+          <button type="button" className={`btn btn-ghost btn-sm${sure ? " btn-confirm" : ""}`} disabled={busy}
+            onClick={() => (sure ? send(null, "Signature removed from documents.") : (setSure(true), setTimeout(() => setSure(false), 4000)))}>
+            {sure ? "Click again to remove" : "Remove"}
+          </button>
+        ) : null}
+      </div>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
     </div>
   );
 }
