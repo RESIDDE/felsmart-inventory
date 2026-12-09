@@ -11,6 +11,7 @@ import {
 } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { VIN_MAX, cleanVin, readVin } from "./vin.js";
+import VinScan from "./VinScan.jsx";
 
 const STATUSES = [["stock", "In stock"], ["available", "Available"], ["reserved", "Reserved"], ["sold", "Sold"], ["all", "All"]];
 const SORTS = [["newest", "Newest first"], ["price_asc", "Price: low to high"], ["price_desc", "Price: high to low"],
@@ -450,6 +451,7 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
   const [features, setFeatures] = useState(() => vehicle?.features || []);
   const [documents, setDocuments] = useState(() => vehicle?.documents || []);
   const [feature, setFeature] = useState("");
+  const beforeScan = useRef(null);   // the form as it was before a VIN photo filled it, for Undo
   const { busy, error, save } = useSave();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const num = (k, max = 9) => (e) => setF({ ...f, [k]: e.target.value.replace(/[^\d.,]/g, "").slice(0, max) });
@@ -480,6 +482,9 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
       <form className="form doc-form" onSubmit={submit}>
         <section className="form-section first">
           <h3>Identity</h3>
+          <VinScan
+            fill={(found) => setF((cur) => { beforeScan.current ??= cur; return { ...cur, ...found, vin: found.vin ? cleanVin(found.vin) : cur.vin }; })}
+            undo={() => { if (beforeScan.current) setF(beforeScan.current); beforeScan.current = null; }} />
           <div className="form-grid">
             <label className="field"><span className="field-label">Chassis / VIN{f.vin ? <span className="field-hint"> ({f.vin.length} of {VIN_MAX})</span> : null}</span>
               <input className="input sm mono" value={f.vin} onChange={(e) => setF({ ...f, vin: cleanVin(e.target.value) })} autoFocus

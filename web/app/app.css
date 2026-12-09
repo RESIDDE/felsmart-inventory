@@ -993,3 +993,14 @@ a.cat-bar { text-decoration: none; }
   .export-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; z-index: 80; }
   :is(.toolbar, .toolbar-filters) > .export-menu { flex: 0 0 auto; order: 2; }
 }
+
+/* Vehicles: scan the VIN from a photo */
+.vin-scan { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin-bottom: 16px; border-radius: 18px;
+  border: 1px dashed var(--accent-line); background: var(--accent-soft); }
+.vin-scan-row { display: flex; align-items: center; gap: 12px; }
+.vin-scan-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-grad); color: #fff; flex: none; }
+.vin-scan-thumb { width: 56px; height: 40px; object-fit: cover; border-radius: 10px; flex: none; border: 1px solid var(--line-strong); }
+.vin-scan-result { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.vin-scan-result svg { vertical-align: -2px; }
+.vin-scan-result .link-btn { align-self: flex-start; }
+@media (max-width: 639px) { .vin-scan-row { flex-wrap: wrap; } .vin-scan-row .btn { width: 100%; justify-content: center; } }

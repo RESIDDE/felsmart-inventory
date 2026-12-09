@@ -29,6 +29,13 @@ const GROUP_SCHEMA = "felsmart_group";
 const CORE_TABLES = ["activity", "receipt_shares", "documents", "expenses", "expense_groups", "proforma_items", "proformas", "payments", "payment_plan",
   "sale_items", "sales", "customers", "counters"];
 const MAX_BODY = 600_000;   // a logo upload is the largest thing staff send
+// Routes that wait on another service (reading a VIN photo): who's asking is checked in a short transaction, then the
+// work runs outside it, so the business isn't locked and no database connection is held while it waits.
+const OUTSIDE = /^\/api\/[a-z]+\/vehicles\/scan-vin$/;
+class Outside {
+  ctx: Ctx;
+  constructor(ctx: Ctx) { this.ctx = ctx; }
+}
 
 // The sample account the ERP started with. Its password is published (README), so it can't be used to sign in.
 const DEMO_ADMIN_EMAIL = "admin@felsmart.com";
@@ -365,7 +372,7 @@ export function makeHandler(sql: any, options: Partial<Options> = {}) {
     try {
       const result = await sql.begin(async (tx: any) => {
         const shared = makeShared(tx);
-        if (req.method === "POST") {
+        if (req.method === "POST" && !OUTSIDE.test(path)) {
           // one change at a time per business (and for the staff list), as the single-process server did
           await tx`SELECT pg_advisory_xact_lock(hashtext(${"erp:" + (found.key || "group")}))`;
         }
@@ -395,11 +402,14 @@ export function makeHandler(sql: any, options: Partial<Options> = {}) {
             return parseInt(found.match[i], 10);
           },
         };
+        if (OUTSIDE.test(path)) return new Outside(ctx);
         const result = await found.fn(ctx);
         await recordAudit(ctx, req.method, path, result, need);
         return result;
       });
       if (result instanceof Reply) return json(result.status, result.payload);
+      // nothing in the database changes here; ctx.con must not be used, its transaction has ended
+      if (result instanceof Outside) return json(200, await found.fn(result.ctx));
       return json(200, result);
     } catch (e) {
       if (e instanceof AppError) {

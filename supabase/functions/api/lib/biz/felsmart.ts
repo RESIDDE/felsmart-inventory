@@ -12,6 +12,7 @@ import { link, short } from "../dashboard.ts";
 import * as agreements from "./agreements.ts";
 import * as chargers from "./chargers.ts";
 import * as repairs from "./repairs.ts";
+import { scanVin } from "./vinscan.ts";
 import { PUBLIC } from "../routes.ts";
 import {
   addDays, cmp, commas, day, daysBetween, g, get, isDay, money, Now, pyRound, sortedStrings, sum, T, text, ts, whole,
@@ -884,6 +885,8 @@ routes.get("/vehicle-options", async (c) => ({
   ...options(), sources: await c.con.rows("SELECT id, name, kind, country FROM sources ORDER BY name"),
 }));
 routes.post("/vehicles", (c) => create(c.con, c.now, c.body));
+// a photo of the VIN in, the vehicle's details out (nothing is saved: the form fills, staff check it)
+routes.post("/vehicles/scan-vin", (c) => scanVin(c.body, { bodyTypes: BODY_TYPES, fuels: FUELS, transmissions: TRANSMISSIONS, drivetrains: DRIVETRAINS }));
 routes.post("/vehicles/(\\d+)", (c) => update(c.con, c.now, c.arg(1), c.body));
 routes.post("/vehicles/(\\d+)/status", (c) => setStatus(c.con, c.now, c.arg(1), get(c.body, "status")));
 routes.post("/vehicles/(\\d+)/delete", (c) => remove(c.con, c.now, c.arg(1)));
