@@ -11,7 +11,8 @@ export default {
   name: "FEL Properties",
   tagline: "Land, houses & rentals",
   color: "#9B7BFF",
-  mark: { src: "/brand/properties-mark.png", plate: true },   // its logo icon: side bar, header, switcher, browser tab
+  mark: { src: "/brand/properties-mark.png", plate: true },
+  touchIcon: "/brand/properties-touch.png",   // home-screen icon on iPhone / iPad (180×180)   // its logo icon: side bar, header, switcher, browser tab
   logo: "/brand/properties-logo.png",   // printed on documents until a logo is uploaded in Settings
   logoHeight: 52,
   nav: [

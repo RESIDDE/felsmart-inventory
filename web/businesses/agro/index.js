@@ -11,7 +11,8 @@ export default {
   name: "FEL Agro",
   tagline: "Farming & produce",
   color: "#3FBF7F",
-  mark: { src: "/brand/agro-mark.png" },   // its logo icon: side bar, header, switcher, browser tab
+  mark: { src: "/brand/agro-mark.png" },
+  touchIcon: "/brand/agro-touch.png",   // home-screen icon on iPhone / iPad (180×180)   // its logo icon: side bar, header, switcher, browser tab
   logo: "/brand/agro-logo.png",   // printed on documents until a logo is uploaded in Settings
   logoHeight: 52,
   nav: [

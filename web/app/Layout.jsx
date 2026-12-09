@@ -112,6 +112,11 @@ export default function Layout({ children }) {
       icon.href = biz.mark ? biz.mark.src : "/favicon.svg";
       icon.type = biz.mark ? "image/png" : "image/svg+xml";
     }
+    // and "Add to Home Screen" on an iPhone or iPad uses the business's own icon and short name
+    const touch = document.querySelector('link[rel="apple-touch-icon"]');
+    if (touch) touch.href = biz.touchIcon || "/brand/felsmart-touch.png";
+    const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appTitle) appTitle.content = biz.short || biz.name;
     rememberBusiness(biz.key);
   }, [biz.key]);
 

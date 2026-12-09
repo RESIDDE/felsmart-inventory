@@ -10,6 +10,7 @@ const Customers = lazy(() => import("../../app/pages/Customers.jsx"));
 export default {
   key: "sunny",
   name: "Felsunny Technology Ltd",   // as its documents print it
+  short: "FEL Sunny",   // under its icon on a phone home screen
   tagline: "Electronics & appliances",
   color: "#4C8DFF",
   stamp: "/brand/sunny-stamp.png",   // the company stamp on its documents (the real stamp, cut out of its paper)
