@@ -1,6 +1,7 @@
 // Felsmart: the vehicle dealership.
 import { ARCHIVE, DASHBOARD, EXPENSES, PROFORMAS, SALES, SETTINGS } from "../shared.js";
 import { lazy } from "react";
+import VinScan from "./VinScan.jsx";
 import TypedVehicle, { BLANK_TYPED, typedDetails, typedStarted, typedTitle } from "./TypedVehicle.jsx";
 
 // Its pages load the first time they are opened.
@@ -48,7 +49,11 @@ export default {
   // proformas can also quote vehicles that aren't in stock, typed in (make, model, year, price…)
   typed: { button: "Vehicle not in stock", tag: "Not in stock · typed in", Fields: TypedVehicle, blank: BLANK_TYPED,
     started: typedStarted, title: typedTitle, details: typedDetails, unit: ["vehicle", "vehicles"],
-    intro: "For a vehicle you'll order or that's on its way. It prints on the proforma like a vehicle from stock." },
+    intro: "For a vehicle you'll order or that's on its way. It prints on the proforma like a vehicle from stock.",
+    Scan: VinScan,
+    // a sale can type one in too: recording the sale adds it to Vehicles, sold on this sale
+    sale: { tag: "Not in stock · added to Vehicles when the sale is recorded", add: "Add to sale",
+      intro: "For a vehicle that isn't in Vehicles yet. Recording the sale adds it there, already sold." } },
   extras: ["Vehicle registration and plate number", "Comprehensive insurance (1 year)", "Home charger installation (7 kW wallbox)",
     "Delivery", "Window tinting and floor mats", "Extended warranty"],
 };

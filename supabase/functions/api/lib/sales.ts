@@ -21,7 +21,8 @@ const discountOf = (body: any) => money(get(body, "discount"), "Discount", false
 // ---------------------------------------------------------------- invoice lines
 
 /** The form's lines as invoice lines: stock (biz.lineFor), extra charges, or on a proforma only, things typed in. */
-export async function buildItems(con: Db, biz: Business, body: any, forSale: boolean, saleId: number | null = null) {
+export async function buildItems(con: Db, biz: Business, body: any, forSale: boolean, saleId: number | null = null,
+  now: Now | null = null) {
   const lines = get(body, "items");
   if (!Array.isArray(lines) || !lines.length) throw new AppError("Add at least one line.");
   if (lines.length > 40) throw new AppError("Use 40 lines or fewer.");
@@ -40,6 +41,16 @@ export async function buildItems(con: Db, biz: Business, body: any, forSale: boo
       x = { ...(await biz.lineFor(con, itemId, line, forSale, saleId)), item_id: itemId };
     } else if (isDict(line.spec)) {
       if (!biz.typedLine) throw new AppError(`Line ${i}: choose ${biz.ITEM.a} from stock.`);
+      if (forSale && biz.stockTyped && now) {
+        // typed in on a sale: it joins the stock now and is sold on this sale like any vehicle chosen from stock
+        for (const itemId of await biz.stockTyped(con, now, line, i)) {
+          seen.add(itemId);
+          const y: any = { ...(await biz.lineFor(con, itemId, { unit_price: line.unit_price }, true, saleId)), item_id: itemId };
+          y.amount = pyRound(y.qty * y.unit_price);
+          out.push(y);
+        }
+        continue;
+      }
       if (forSale) {
         throw new AppError(`Line ${i}: choose ${biz.ITEM.a} from stock. ${capitalize(biz.ITEM.many)} that aren't in ` +
           "stock can only go on a proforma.");
@@ -179,7 +190,7 @@ export async function createSale(con: Db, now: Now, biz: Business, body: any, pr
   kind = "sale", ref: [string | null, number | null] = [null, null]) {
   const [c, customerId] = await customers.forDocument(con, now, body);
   const bankInfo = await banks(con, "invoice", body);
-  if (items === null) items = await buildItems(con, biz, body, true);
+  if (items === null) items = await buildItems(con, biz, body, true, null, now);
   const vatRate = proforma ? get(body, "vat_rate") : (await documentSettings(con)).vat_rate;
   const t = totals(items, discountOf(body), vatOn(body), vatRate);
   const soldOn = dayField(body, "sold_on", "sale date", now)!;
@@ -237,7 +248,7 @@ export async function editSale(con: Db, now: Now, biz: Business, saleId: number,
   const oldItems = await itemsOf(con, "sale_items", "sale_id", saleId);
   await biz.onRelease(con, now, s, oldItems);
   const [c, customerId] = await customers.forDocument(con, now, body);
-  const items = await buildItems(con, biz, body, true, saleId);
+  const items = await buildItems(con, biz, body, true, saleId, now);
   const vatRate = s.vat_rate > 0 ? s.vat_rate : (await documentSettings(con)).vat_rate;
   const t = totals(items, discountOf(body), vatOn(body), vatRate);
   const paid = await paidTotal(con, saleId);

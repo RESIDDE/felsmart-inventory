@@ -17,7 +17,7 @@ export const typedDetails = (spec, conditions) => [
   spec.details, spec.delivery && `Delivery: ${spec.delivery}`,
 ].filter(Boolean).join(" · ");
 
-export default function TypedVehicle({ spec, onChange, options, index, autoFocus }) {
+export default function TypedVehicle({ spec, onChange, options, index, autoFocus, sale = false }) {
   const set = (k) => (e) => onChange({ ...spec, [k]: e.target.value });
   const id = (k) => `typed-${index}-${k}`;
   const models = useMemo(() => {
@@ -36,7 +36,7 @@ export default function TypedVehicle({ spec, onChange, options, index, autoFocus
         <datalist id={id("makes")}>{options.makes.map((m) => <option key={m} value={m} />)}</datalist>
       </label>
       <label className="field"><span className="field-label">Model</span>
-        <input className="input sm" list={id("models")} value={spec.model} onChange={set("model")} maxLength={60} required
+        <input className="input sm" list={id("models")} value={spec.model} onChange={set("model")} maxLength={60} required={!sale}
           placeholder="e.g. Land Cruiser 300" autoComplete="off" />
         <datalist id={id("models")}>{models.map((m) => <option key={m} value={m} />)}</datalist>
       </label>
@@ -67,12 +67,12 @@ export default function TypedVehicle({ spec, onChange, options, index, autoFocus
           </span>
         ) : null}
       </label>
-      <label className="field"><span className="field-label">Delivery <span className="field-hint">(optional)</span></span>
+      {sale ? null : <label className="field"><span className="field-label">Delivery <span className="field-hint">(optional)</span></span>
         <input className="input sm" list={id("delivery")} value={spec.delivery} onChange={set("delivery")} maxLength={80}
           placeholder="e.g. 6–8 weeks" autoComplete="off" />
         <datalist id={id("delivery")}>{DELIVERY.map((d) => <option key={d} value={d} />)}</datalist>
-      </label>
-      <label className="field typed-wide"><span className="field-label">Other details <span className="field-hint">(printed on the proforma)</span></span>
+      </label>}
+      <label className="field typed-wide"><span className="field-label">Other details <span className="field-hint">({sale ? "printed on the invoice" : "printed on the proforma"})</span></span>
         <input className="input sm" value={spec.details} onChange={set("details")} maxLength={240}
           placeholder="e.g. Petrol V6 twin-turbo · 7 seats · leather · 360° camera" /></label>
     </div>

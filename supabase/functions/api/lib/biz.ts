@@ -39,4 +39,6 @@ export interface Business {
 
   typedLine?(line: any, i: number): Omit<Line, "item_id" | "amount">;
   typedOptions?(con: Db): Promise<any>;
+  /** A sale line typed in (not in stock): add it to the stock first and return the new item ids, one per unit. */
+  stockTyped?(con: Db, now: Now, line: any, i: number): Promise<number[]>;
 }

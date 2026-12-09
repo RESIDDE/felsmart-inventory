@@ -2,7 +2,7 @@
 // from the customers on record, or added new), items from stock (with quantities where stock is counted), extra
 // charges, discount, VAT, dates, and for FEL Properties an instalment plan. On a proforma, a business with `typed` in its
 // config (Felsmart) can also type in things that aren't in stock, e.g. a vehicle quoted to order.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Icon from "../../shared/components/Icon.jsx";
 import { FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addDays, addMonths, date, digits, naira, today, units } from "../../shared/lib/format.js";
@@ -79,7 +79,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
   const [lines, setLines] = useState(() => {
     if (initial) return linesOf(initial.items);
     const start = itemIds.map((id) => stock[String(id)]).filter(Boolean)
-      .map((v) => newLine("item", { item_id: String(v.id), unit_price: String(v.price) }));
+      .map((v) => newLine("item", { item_id: String(v.id), unit_price: v.price ? String(v.price) : "" }));
     return start.length ? start : [newLine("item")];
   });
   const [discount, setDiscount] = useState(initial?.discount ? String(initial.discount) : "");
@@ -93,7 +93,9 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
   const [banks, setBanks] = useState(() => defaultBanks(options.bank_accounts, isSale ? "invoice" : "proforma"));
   const [typing, setTyping] = useState(null); // the typed-in item being added or edited in its own window: { key?, spec, qty, unit_price }
 
-  const typed = !isSale && !itemAs && biz.typed && options.typed ? biz.typed : null;
+  // things not in stock, typed in: on a proforma, and on a sale where the business allows it (Felsmart adds them to stock)
+  const typed = !itemAs && biz.typed && options.typed && (!isSale || biz.typed.sale)
+    ? (isSale ? { ...biz.typed, ...biz.typed.sale } : biz.typed) : null;
   const lineTotal = (l) => Math.round((Number(l.qty) || 0) * (Number(l.unit_price) || 0));
   const subtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0);
   const off = Math.min(Number(discount) || 0, subtotal);
@@ -181,7 +183,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
                   {l.kind === "item" ? (
                     <>
                       <select className="select sm" value={l.item_id} aria-label={`Line ${i + 1}: ${item.one}`}
-                        onChange={(e) => { const s = stock[e.target.value]; setLine(l.key, { item_id: e.target.value, unit_price: s ? String(s.price) : "", qty: "1" }); }}>
+                        onChange={(e) => { const s = stock[e.target.value]; setLine(l.key, { item_id: e.target.value, unit_price: s?.price ? String(s.price) : "", qty: "1" }); }}>
                         <option value="">{item.pick}</option>
                         {stockList.filter((s) => !used.has(String(s.id)) || String(s.id) === l.item_id).map((s) => (
                           <option key={s.id} value={s.id}>
@@ -191,8 +193,8 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
                       </select>
                       {v ? (
                         <span className={`line-hint${over ? " bad-text" : ""}`}>
-                          {over ? `Only ${units(v.available, v.unit)} in stock` : v.hint} · {naira(v.price)}{v.unit ? ` per ${v.unit}` : ""}
-                          {Number(l.unit_price) && Number(l.unit_price) !== v.price
+                          {over ? `Only ${units(v.available, v.unit)} in stock` : v.hint} · {v.price ? naira(v.price) : "no list price"}{v.price && v.unit ? ` per ${v.unit}` : ""}
+                          {v.price && Number(l.unit_price) && Number(l.unit_price) !== v.price
                             ? ` · ${Number(l.unit_price) < v.price ? `${naira(v.price - Number(l.unit_price))} below` : `${naira(Number(l.unit_price) - v.price)} above`} list price`
                             : ""}
                         </span>
@@ -369,7 +371,7 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
         </section>
       ) : null}
 
-      {typing ? <TypedDialog typed={typed} start={typing} options={options.typed} onClose={() => setTyping(null)} onSave={saveTyped} /> : null}
+      {typing ? <TypedDialog typed={typed} sale={isSale} start={typing} options={options.typed} onClose={() => setTyping(null)} onSave={saveTyped} /> : null}
 
       <div className="doc-form-foot">
         <FormError>{error}</FormError>
@@ -394,8 +396,9 @@ export default function DocumentForm({ mode, options, itemIds = [], customerId, 
 }
 
 /** Its own window for typing in something that isn't in stock (a vehicle quoted to order); Add puts it on the proforma. */
-function TypedDialog({ typed, start, options, onClose, onSave }) {
+function TypedDialog({ typed, sale, start, options, onClose, onSave }) {
   const [t, setT] = useState(start);
+  const beforeScan = useRef(null);   // the window as it was before a VIN photo filled it, for Undo
   const [error, setError] = useState("");
   const n = Number(t.qty) || 0;
   const price = Number(t.unit_price) || 0;
@@ -413,7 +416,17 @@ function TypedDialog({ typed, start, options, onClose, onSave }) {
     <Dialog title={editing ? `Edit ${typed.title(start.spec) || typed.unit[0]}` : typed.button} onClose={onClose} width={760} closeOnOutside={false}>
       <form className="form" onSubmit={submit}>
         <p className="muted small" style={{ marginTop: -8 }}>{typed.intro}</p>
-        <typed.Fields spec={t.spec} onChange={(spec) => setT({ ...t, spec })} options={options} index="dlg" autoFocus={!editing} />
+        {typed.Scan ? (
+          <typed.Scan
+            fill={(found) => setT((cur) => {
+              beforeScan.current ??= cur;
+              const spec = { ...cur.spec };
+              for (const k of Object.keys(cur.spec)) if (found[k]) spec[k] = found[k];
+              return { ...cur, spec };
+            })}
+            undo={() => { if (beforeScan.current) setT(beforeScan.current); beforeScan.current = null; }} />
+        ) : null}
+        <typed.Fields spec={t.spec} onChange={(spec) => setT({ ...t, spec })} options={options} index="dlg" autoFocus={!editing} sale={sale} />
         <div className="typed-money">
           <label className="field"><span className="field-label">Number of {typed.unit[1]}</span>
             <span className={`line-qty${n > 0 ? "" : " invalid"}`}>
@@ -429,7 +442,7 @@ function TypedDialog({ typed, start, options, onClose, onSave }) {
         </div>
         <FormError>{error}</FormError>
         <div className="row wrap">
-          <button className="btn btn-primary" type="submit"><Icon name={editing ? "check" : "plus"} size={18} />{editing ? "Save changes" : "Add to proforma"}</button>
+          <button className="btn btn-primary" type="submit"><Icon name={editing ? "check" : "plus"} size={18} />{editing ? "Save changes" : typed.add || "Add to proforma"}</button>
           <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>

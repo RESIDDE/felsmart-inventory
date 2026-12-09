@@ -15,7 +15,7 @@ import * as repairs from "./repairs.ts";
 import { scanVin } from "./vinscan.ts";
 import { PUBLIC } from "../routes.ts";
 import {
-  addDays, cmp, commas, day, daysBetween, g, get, isDay, money, Now, pyRound, sortedStrings, sum, T, text, ts, whole,
+  addDays, cmp, commas, day, daysBetween, g, get, isDay, isDict, money, Now, pyRound, sortedStrings, sum, T, text, ts, whole,
 } from "../util.ts";
 
 const ITEM = { one: "vehicle", many: "vehicles", a: "a vehicle" };
@@ -200,13 +200,28 @@ function typedLine(line: any, i: number) {
 }
 
 /** Suggestions for typing in a vehicle on the proforma form. */
+/** A vehicle typed in on a sale: added to the inventory (one per vehicle) so it's sold, archived and agreed like any other. */
+async function stockTyped(con: Db, now: Now, line: any, i: number): Promise<number[]> {
+  const s = isDict(line.spec) ? line.spec : {};
+  const qty = whole(get(line, "qty") || 1, `Line ${i}: number of vehicles`, 1, 20)!;
+  const vin = pyStr(get(s, "vin") || "").trim();
+  if (vin && qty > 1) throw new AppError(`Line ${i}: a VIN belongs to one vehicle. Set the number to 1, or leave the VIN out.`);
+  if (!T(get(s, "make"))) throw new AppError(`Line ${i}: enter the vehicle's make.`);
+  const price = money(get(line, "unit_price"), `Line ${i}: price`);
+  const condition = has(CONDITIONS, get(s, "condition")) ? get(s, "condition") : "new";
+  const body = { ...s, vin, condition, price, notes: get(s, "details") || null, fuel: has(FUELS, get(s, "fuel")) ? get(s, "fuel") : null };
+  const ids: number[] = [];
+  for (let n = 0; n < qty; n++) ids.push((await create(con, now, body)).vehicle.id);
+  return ids;
+}
+
 async function typedOptions(con: Db) {
   const models = new Map<string, Set<any>>();
   const add = (make: string, model: any) => {
     if (!models.has(make)) models.set(make, new Set());
     if (model !== undefined) models.get(make)!.add(model);
   };
-  for (const r of await con.rows("SELECT DISTINCT make, model FROM vehicles WHERE make IS NOT NULL ORDER BY model")) add(r.make, r.model);
+  for (const r of await con.rows("SELECT DISTINCT make, model FROM vehicles WHERE make IS NOT NULL ORDER BY model")) add(r.make, r.model || undefined);
   for (const r of await con.rows("SELECT spec FROM proforma_items WHERE spec IS NOT NULL")) {
     const spec = JSON.parse(r.spec);
     if (T(spec.make)) add(spec.make, spec.model ?? null);
@@ -303,7 +318,7 @@ async function read(con: Db, body: any, now: Now) {
   const plate = text(body, "plate", 20);
   const f: R = {
     make: text(body, "make", 40, "Enter the make, e.g. Toyota."),
-    model: text(body, "model", 60, "Enter the model, e.g. Camry."),
+    model: text(body, "model", 60) ?? "",   // optional; the column is NOT NULL, so blank is stored as ""
     year: whole(get(body, "year"), "Year", 1950, now.year + 1),
     trim: text(body, "trim", 60),
     body_type: choice(body, "body_type", BODY_TYPES, "body type"),
@@ -341,16 +356,15 @@ async function read(con: Db, body: any, now: Now) {
     purchase_amount: null,
     exchange_rate: null,
     cost_price: money(get(body, "cost_price"), "Cost price", false, true),
-    price: money(get(body, "price"), "Selling price"),
+    price: money(get(body, "price"), "Selling price", false),   // optional: 0 means no asking price yet
     received_on: pyStr(get(body, "received_on") || "").trim() || null,
     notes: text(body, "notes", 1000),
   };
   if (currency !== "NGN") {
-    // bought abroad: the naira cost is the foreign price × the exchange rate
-    f.purchase_amount = whole(get(body, "purchase_amount"), `Price paid in ${currency}`, 1, 999_999_999, true);
+    // bought abroad: the naira cost is the foreign price × the exchange rate (both optional; no cost until both are in)
+    f.purchase_amount = whole(get(body, "purchase_amount"), `Price paid in ${currency}`, 1, 999_999_999);
     f.exchange_rate = number(get(body, "exchange_rate"), "Exchange rate", 0.0001, 100_000, 4);
-    if (!f.exchange_rate) throw new AppError(`Enter the exchange rate: how many naira to one ${currency}.`);
-    f.cost_price = Math.trunc(pyRound(f.purchase_amount * f.exchange_rate));
+    f.cost_price = f.purchase_amount && f.exchange_rate ? Math.trunc(pyRound(f.purchase_amount * f.exchange_rate)) : 0;
   }
   return f;
 }
@@ -937,5 +951,5 @@ export const felsmart: Business = {
   key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "charger_moves", "chargers", "repair_events", "repair_lines", "repair_jobs", "vehicles", "sources"],
   lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions,
   counts: async () => ({}),
-  dashboard, routes, typedLine, typedOptions,
+  dashboard, routes, typedLine, typedOptions, stockTyped,
 };

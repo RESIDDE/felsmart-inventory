@@ -263,7 +263,7 @@ function VehicleTable({ vehicles, onOpen }) {
               <td className="hide-lg small">{v.source ? v.source.name : <span className="muted">—</span>}</td>
               <td className="hide-sm small">{v.condition_label}</td>
               <td className="hide-lg right num small">{v.mileage_text || "—"}</td>
-              <td className="right num">{naira(v.sold ? v.sold.amount : v.price)}{v.sold ? <span className="cell-sub">sold {date(v.sold.sold_on)}</span> : null}</td>
+              <td className="right num">{v.sold || v.price ? naira(v.sold ? v.sold.amount : v.price) : <span className="muted">No price</span>}{v.sold ? <span className="cell-sub">sold {date(v.sold.sold_on)}</span> : null}</td>
               <td className={`right num hide-sm ${v.margin < 0 ? "bad-text" : ""}`}>{naira(v.margin)}<span className="cell-sub">{v.sold ? "made" : "expected"}</span></td>
               <td><StatusChip state={v.status} /></td>
             </tr>
@@ -322,10 +322,10 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
             <div className="money-grid">
               <div><span>Cost price</span><b className="num">{naira(v.cost_price)}</b></div>
               <div><span>Expenses on it</span><b className="num">{naira(v.expenses)}</b></div>
-              <div><span>{v.sold ? "Sold for" : "Asking price"}</span><b className="num">{naira(v.sold ? v.sold.amount : v.price)}</b></div>
+              <div><span>{v.sold ? "Sold for" : "Asking price"}</span><b className="num">{v.sold || v.price ? naira(v.sold ? v.sold.amount : v.price) : "Not set"}</b></div>
               <div className={v.margin < 0 ? "bad" : "good"}><span>{v.sold ? "Margin made" : "Expected margin"}</span><b className="num">{naira(v.margin)}</b></div>
             </div>
-            {v.sold ? <p className="small ink-2">Sold to <b>{v.sold.customer_name}</b> on {date(v.sold.sold_on)}, invoice {v.sold.invoice_no}.{v.sold.amount !== v.price ? ` Asking price was ${naira(v.price)}.` : ""}</p> : null}
+            {v.sold ? <p className="small ink-2">Sold to <b>{v.sold.customer_name}</b> on {date(v.sold.sold_on)}, invoice {v.sold.invoice_no}.{v.price && v.sold.amount !== v.price ? ` Asking price was ${naira(v.price)}.` : ""}</p> : null}
 
             <div className="detail-columns">
               <Section label="Identity">
@@ -503,7 +503,7 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
               <input className="input sm" list="makes" value={f.make} onChange={set("make")} maxLength={40} required placeholder="e.g. Toyota" />
               <datalist id="makes">{[...new Set([...facets.brands.map((b) => b.make), ...MAKES])].map((m) => <option key={m} value={m} />)}</datalist></label>
             <label className="field"><span className="field-label">Model</span>
-              <input className="input sm" list="models" value={f.model} onChange={set("model")} maxLength={60} required placeholder="e.g. Camry" />
+              <input className="input sm" list="models" value={f.model} onChange={set("model")} maxLength={60} placeholder="e.g. Camry" />
               <datalist id="models">{(facets.models[f.make] || []).map((m) => <option key={m} value={m} />)}</datalist></label>
             <label className="field"><span className="field-label">Year</span>
               <input className="input sm num" inputMode="numeric" value={f.year} onChange={(e) => setF({ ...f, year: digits(e.target.value).slice(0, 4) })} placeholder="2025" /></label>
@@ -610,7 +610,7 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
             {newSource ? (
               <>
                 <label className="field"><span className="field-label">New source's name</span>
-                  <input className="input sm" value={f.source_name} onChange={set("source_name")} maxLength={120} required /></label>
+                  <input className="input sm" value={f.source_name} onChange={set("source_name")} maxLength={120} /></label>
                 <div className="field"><span className="field-label">They are</span>
                   <Choices value={f.source_kind} onChange={(source_kind) => setF({ ...f, source_kind })} label="Source kind" options={[["company", "A company"], ["individual", "An individual"]]} /></div>
               </>
@@ -629,9 +629,9 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
               <>
                 <label className="field"><span className="field-label">Price paid ({f.purchase_currency})</span>
                   <input className="input sm num" inputMode="numeric" value={f.purchase_amount ? Number(digits(f.purchase_amount)).toLocaleString() : ""}
-                    onChange={(e) => setF({ ...f, purchase_amount: digits(e.target.value) })} required /></label>
+                    onChange={(e) => setF({ ...f, purchase_amount: digits(e.target.value) })} /></label>
                 <label className="field"><span className="field-label">Exchange rate (₦ per {f.purchase_currency})</span>
-                  <input className="input sm num" inputMode="decimal" value={f.exchange_rate} onChange={num("exchange_rate", 12)} required />
+                  <input className="input sm num" inputMode="decimal" value={f.exchange_rate} onChange={num("exchange_rate", 12)} />
                   <span className="field-hint">Cost in naira: {naira(fxCost)}</span></label>
               </>
             ) : (
@@ -639,7 +639,7 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
                 <MoneyInput id="v-cost" className="sm" value={f.cost_price} onChange={(cost_price) => setF({ ...f, cost_price })} /></div>
             )}
             <div className="field"><label className="field-label" htmlFor="v-price">Selling price</label>
-              <MoneyInput id="v-price" className="sm" value={f.price} onChange={(price) => setF({ ...f, price })} required />
+              <MoneyInput id="v-price" className="sm" value={f.price} onChange={(price) => setF({ ...f, price })} />
               {f.price && cost ? <span className={`field-hint${margin < 0 ? " bad" : ""}`}>Margin before expenses: {naira(margin)}</span> : null}</div>
           </div>
           <div className="form-grid">

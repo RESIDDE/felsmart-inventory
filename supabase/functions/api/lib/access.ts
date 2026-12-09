@@ -123,6 +123,8 @@ export function need(biz: string, method: string, rest: string): Need {
     if (segs.length === 1) return { page: "archive", action: "view" };
     return { page: ["sales", "proformas", "archive", "expenses"], action: "view" };   // opening one document
   }
+  // reading a VIN photo saves nothing: whoever adds vehicles, sales or proformas may use it (the sale form has it too)
+  if (first === "vehicles" && last === "scan-vin" && method === "POST") return { page: ["vehicles", "sales", "proformas"], action: "add" };
   let page = ALIAS[first] || first;
   if (first === "plots") page = biz === "agro" ? "farm" : "properties";
   if (page === "customers" && !pages.customers) page = "sales";
