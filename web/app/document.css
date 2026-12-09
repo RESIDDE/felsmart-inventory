@@ -83,7 +83,7 @@
 .paper-bank-one { display: flex; flex-direction: column; gap: 2px; align-items: inherit; }
 .paper-bank-one + .paper-bank-one { margin-top: 8px; }
 .paper-proforma .paper-foot { margin-top: auto; }   /* no signature lines above it to push it down */
-.paper-bank .paper-acct { color: var(--p-ink); font-size: 18px; font-weight: 600; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.paper-bank .paper-acct { color: var(--p-ink); font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; margin-top: 2px; }
 
 .paper-table { width: 100%; border-collapse: collapse; }
 .paper-table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--p-muted); padding: 10px 12px; background: var(--p-soft); }
@@ -139,6 +139,7 @@
 .stamp { display: block; pointer-events: none; user-select: none; mix-blend-mode: multiply; }
 .paper-sign .paper-sign-co span { position: relative; }
 .receipt-banks p { margin: 2px 0 0; font-size: 12px; }
+.receipt-banks .paper-acct { color: var(--p-ink); font-size: 18px; font-weight: 700; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
 .paper-sign .company-sig { position: absolute; left: 4px; bottom: -10px; height: 92px; max-width: 60%; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; pointer-events: none; user-select: none; }
 .stamp-sign { position: absolute; right: 14px; bottom: -22px; width: 116px; height: 116px; transform: rotate(-8deg); opacity: .9; }
 .agr-sign-line .stamp-agr, .agr-sign-line img.stamp-agr { position: absolute; left: auto; right: -6px; bottom: -16px; width: 86px; height: 86px; max-width: none; transform: rotate(-8deg); opacity: .9; }

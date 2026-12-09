@@ -263,8 +263,8 @@ function VehicleTable({ vehicles, onOpen }) {
               <td className="hide-lg small">{v.source ? v.source.name : <span className="muted">—</span>}</td>
               <td className="hide-sm small">{v.condition_label}</td>
               <td className="hide-lg right num small">{v.mileage_text || "—"}</td>
-              <td className="right num">{v.sold || v.price ? naira(v.sold ? v.sold.amount : v.price) : <span className="muted">No price</span>}{v.sold ? <span className="cell-sub">sold {date(v.sold.sold_on)}</span> : null}</td>
-              <td className={`right num hide-sm ${v.margin < 0 ? "bad-text" : ""}`}>{naira(v.margin)}<span className="cell-sub">{v.sold ? "made" : "expected"}</span></td>
+              <td className="right num">{v.sold || v.price ? naira(v.sold ? v.sold.amount : v.price) : <span className="tag tag-warn">Price not added</span>}{v.sold ? <span className="cell-sub">sold {date(v.sold.sold_on)}</span> : null}</td>
+              <td className={`right num hide-sm ${v.margin < 0 && (v.sold || v.price) ? "bad-text" : ""}`}>{v.sold || v.price ? <>{naira(v.margin)}<span className="cell-sub">{v.sold ? "made" : "expected"}</span></> : <span className="muted">—</span>}</td>
               <td><StatusChip state={v.status} /></td>
             </tr>
           ))}
@@ -322,9 +322,10 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
             <div className="money-grid">
               <div><span>Cost price</span><b className="num">{naira(v.cost_price)}</b></div>
               <div><span>Expenses on it</span><b className="num">{naira(v.expenses)}</b></div>
-              <div><span>{v.sold ? "Sold for" : "Asking price"}</span><b className="num">{v.sold || v.price ? naira(v.sold ? v.sold.amount : v.price) : "Not set"}</b></div>
-              <div className={v.margin < 0 ? "bad" : "good"}><span>{v.sold ? "Margin made" : "Expected margin"}</span><b className="num">{naira(v.margin)}</b></div>
+              <div><span>{v.sold ? "Sold for" : "Asking price"}</span>{v.sold || v.price ? <b className="num">{naira(v.sold ? v.sold.amount : v.price)}</b> : <b className="warn-text">Price not added</b>}</div>
+              <div className={!v.sold && !v.price ? "" : v.margin < 0 ? "bad" : "good"}><span>{v.sold ? "Margin made" : "Expected margin"}</span><b className="num">{v.sold || v.price ? naira(v.margin) : "—"}</b></div>
             </div>
+            {!v.sold && !v.price ? <p className="small warn-text"><Icon name="alert" size={14} /> A price has not been added to this vehicle yet. Edit it to add the asking price.</p> : null}
             {v.sold ? <p className="small ink-2">Sold to <b>{v.sold.customer_name}</b> on {date(v.sold.sold_on)}, invoice {v.sold.invoice_no}.{v.price && v.sold.amount !== v.price ? ` Asking price was ${naira(v.price)}.` : ""}</p> : null}
 
             <div className="detail-columns">
@@ -473,7 +474,8 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
     e.preventDefault();
     const body = { ...f, features, documents, source_id: newSource ? "" : f.source_id, source_name: newSource ? f.source_name : "" };
     const r = await save(biz.api(vehicle ? `/vehicles/${vehicle.id}` : "/vehicles"), body,
-      vehicle ? "Vehicle updated." : (res) => `Added ${res.vehicle.title} as ${res.vehicle.stock_no}.`);
+      vehicle ? (f.price ? "Vehicle updated." : "Vehicle updated. A price has not been added to it yet.")
+        : (res) => `Added ${res.vehicle.title} as ${res.vehicle.stock_no}.${f.price ? "" : " A price has not been added to it yet."}`);
     if (r) onSaved(r.vehicle);
   }
 
