@@ -15,6 +15,8 @@ export default function Dialog({ title, onClose, children, width = 480, closeOnO
   const boxRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const closeOnOutsideRef = useRef(closeOnOutside);
+  closeOnOutsideRef.current = closeOnOutside;
   const [opener] = useState(() => document.activeElement);   // what had focus when it opened, to go back to
 
   useEffect(() => {
@@ -27,7 +29,14 @@ export default function Dialog({ title, onClose, children, width = 480, closeOnO
         "form input:not([type=hidden]):not([disabled]):not([readonly]), form textarea:not([disabled]), form select:not([disabled])");
       (field || closeRef.current)?.focus();
     }
-    const onKey = (e) => { if (e.key === "Escape" && stack[stack.length - 1] === me) onCloseRef.current(); };
+    const onKey = (e) => {
+      if (e.key !== "Escape" || stack[stack.length - 1] !== me) return;
+      // In a form, Escape inside a field only leaves the field (it is also how a suggestion list is dismissed),
+      // so it can't throw away everything typed. A second Escape, with no field focused, closes the window.
+      const el = document.activeElement;
+      if (!closeOnOutsideRef.current && boxRef.current?.contains(el) && el.matches("input, textarea, select")) { el.blur(); return; }
+      onCloseRef.current();
+    };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";

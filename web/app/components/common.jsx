@@ -383,6 +383,9 @@ const STATES = {
   part: ["Part paid", "warn"],
 };
 
+/** A status's words: "part_paid" → "Part paid". */
+export const stateLabel = (state) => (STATES[state] || [state])[0];
+
 export function StatusChip({ state, label }) {
   const [text, tone] = STATES[state] || [state, "neutral"];
   return <span className={`chip chip-${tone}`}>{label || text}</span>;
@@ -440,4 +443,129 @@ export function IssuedNotice({ title, docs, children }) {
 /** Table row that opens something when clicked. The first cell should hold a real button for keyboard users. */
 export function rowProps(onOpen) {
   return { className: "clickable", onClick: (e) => { if (!e.target.closest("button, a, input, select")) onOpen(); } };
+}
+
+/** Close a pop-up when someone clicks or taps outside `ref`, or presses Escape. */
+export function useDismiss(ref, open, close) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!ref.current?.contains(e.target)) close(); };
+    const esc = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [ref, open, close]);
+}
+
+/**
+ * One "Filters" button for a page's filters, opening them in a panel, instead of each one sitting in the toolbar.
+ * `groups`: [{ key, label, type: "pills" | "select", value, onChange, options: [{ value, label, count? }], initial }]
+ *   `initial`: the value meaning "not filtered" (the first option when left out). Groups set to something else count
+ *   as active: the button shows how many, and each shows as a chip beside it that clears with one tap.
+ */
+export function Filters({ groups }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const id = useId();
+  const shown = groups.filter(Boolean);
+  const initial = (g) => (g.initial !== undefined ? g.initial : g.options[0]?.value);
+  const active = shown.filter((g) => g.value !== initial(g));
+  const nameOf = (g) => {
+    const o = g.options.find((x) => x.value === g.value);
+    return o ? o.label : String(g.value);
+  };
+
+  useDismiss(box, open, () => setOpen(false));
+
+  if (!shown.length) return null;
+  return (
+    <div className="filters" ref={box}>
+      <button type="button" className={`btn btn-sm filters-btn${open || active.length ? " on" : ""}`} aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen(!open)}>
+        <Icon name="sliders" size={16} />Filters{active.length ? <span className="count-badge">{active.length}</span> : null}
+      </button>
+      {active.map((g) => (
+        <span key={g.key} className="filter-chip">
+          <span className="muted">{g.label}:</span> {nameOf(g)}
+          <button type="button" aria-label={`Clear ${g.label}`} onClick={() => g.onChange(initial(g))}><Icon name="x" size={12} /></button>
+        </span>
+      ))}
+      {open ? (
+        <div className="filters-panel" id={id} role="dialog" aria-label="Filters">
+          {shown.map((g) => (
+            <div key={g.key} className="filters-group">
+              <span className="field-label">{g.label}</span>
+              {g.type === "select" ? (
+                <select className="select sm" value={g.value} onChange={(e) => g.onChange(e.target.value)} aria-label={g.label}>
+                  {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}{o.count != null ? ` (${o.count})` : ""}</option>)}
+                </select>
+              ) : (
+                <div className="filter-pills" role="group" aria-label={g.label}>
+                  {g.options.map((o) => (
+                    <button key={o.value} type="button" aria-pressed={g.value === o.value} onClick={() => g.onChange(o.value)}>
+                      {o.label}{o.count != null ? <span className="count">{o.count}</span> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="filters-foot">
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!active.length}
+              onClick={() => active.forEach((g) => g.onChange(initial(g)))}>Clear all</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const EXPORT_FORMATS = [
+  ["csv", "CSV spreadsheet", "Excel, Google Sheets, Numbers", "grid"],
+  ["pdf", "PDF", "To read, print or send", "file"],
+  ["word", "Word document", "To edit in Word or Google Docs", "edit"],
+];
+
+/**
+ * A "Download" button that opens a short menu of file types. run(format) makes and saves the file
+ * (format: csv | pdf | word); it may be async.
+ */
+export function ExportMenu({ run, label = "Download", hint, small = true, disabled = false }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const box = useRef(null);
+  const toast = useToast();
+  const id = useId();
+  useDismiss(box, open, () => setOpen(false));
+  async function pick(format) {
+    setBusy(format);
+    try {
+      await run(format);
+      setOpen(false);
+    } catch (e) {
+      toast.error(e?.message || "Couldn't make that file.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <div className="export-menu" ref={box}>
+      <button type="button" className={`btn${small ? " btn-sm" : ""}`} aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen((v) => !v)} disabled={disabled}>
+        <Icon name="download" size={16} />{label}
+      </button>
+      {open ? (
+        <div className="export-panel" id={id} role="menu" aria-label={label}>
+          {hint ? <span className="muted xsmall export-hint">{hint}</span> : null}
+          {EXPORT_FORMATS.map(([k, name, sub, icon]) => (
+            <button key={k} type="button" role="menuitem" className="export-item" onClick={() => pick(k)} disabled={!!busy}>
+              <span className="export-ico">{busy === k ? <Spinner /> : <Icon name={icon} size={16} />}</span>
+              <span className="stack-sm"><b>{name}</b><span className="muted xsmall">{sub}</span></span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }

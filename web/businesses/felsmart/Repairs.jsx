@@ -8,7 +8,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, dateTime, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can, useCan } from "../../app/business.jsx";
-import {
+import { Filters,
   ActionButton, Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave,
   Pager, usePager, Section,
 } from "../../app/components/common.jsx";
@@ -76,7 +76,8 @@ export default function Repairs() {
 
 function JobBoard({ data, onOpen, onNew }) {
   const { jobs, summary } = data;
-  const [view, setView] = useState(() => (jobs.some(VIEWS[0][2]) ? "workshop" : "all"));
+  const [firstView] = useState(() => (jobs.some(VIEWS[0][2]) ? "workshop" : "all"));
+  const [view, setView] = useState(firstView);
   const [tech, setTech] = useState("");
   const [query, setQuery] = useState("");
   const matches = useMemo(() => searcher(query), [query]);
@@ -98,15 +99,13 @@ function JobBoard({ data, onOpen, onNew }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={view} onChange={setView} label="Show"
-            options={VIEWS.map(([value, label, test]) => ({ value, label, count: jobs.filter(test).length }))} />
+          <Filters groups={[
+            { key: "show", label: "Show", value: view, onChange: setView, initial: firstView,
+              options: VIEWS.map(([value, label, test]) => ({ value, label, count: jobs.filter(test).length })) },
+            data.options.technicians.length ? { key: "tech", label: "Technician", type: "select", value: tech, onChange: setTech, initial: "",
+              options: [{ value: "", label: "Every technician" }, ...data.options.technicians.map((t) => ({ value: t, label: t }))] } : null,
+          ]} />
           <div className="toolbar-filters">
-            {data.options.technicians.length ? (
-              <select className="select sm" value={tech} onChange={(e) => setTech(e.target.value)} aria-label="Technician">
-                <option value="">Every technician</option>
-                {data.options.technicians.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            ) : null}
             <SearchInput value={query} onChange={setQuery} placeholder="Plate, customer, car, job no, problem…" />
           </div>
         </div>

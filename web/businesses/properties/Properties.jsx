@@ -6,7 +6,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, dateTime, digits, naira, nairaShort } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import {
+import { Filters,
   ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
@@ -95,12 +95,13 @@ function PropertyBook({ data, onOpen, onEstate }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={filter} onChange={setFilter} label="Show" options={FILTERS.map(([value, label, test]) => ({ value, label, count: units.filter(test).length }))} />
+          <Filters groups={[
+            { key: "show", label: "Show", value: filter, onChange: setFilter, initial: "sale",
+              options: FILTERS.map(([value, label, test]) => ({ value, label, count: units.filter(test).length })) },
+            { key: "estate", label: "Estate or building", type: "select", value: String(estate), onChange: setEstate, initial: "",
+              options: [{ value: "", label: "All estates and buildings" }, ...estates.map((e) => ({ value: String(e.id), label: e.name }))] },
+          ]} />
           <div className="toolbar-filters">
-            <select className="select sm" value={estate} onChange={(e) => setEstate(e.target.value)} aria-label="Estate or building">
-              <option value="">All estates and buildings</option>
-              {estates.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
             <SearchInput value={query} onChange={setQuery} placeholder="Plot, flat, buyer, tenant" />
           </div>
         </div>

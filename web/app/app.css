@@ -908,3 +908,88 @@ a.cat-bar { text-decoration: none; }
 .show-bank input { accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; }
 .sig-preview { background: #FFFFFF; display: grid; place-items: center; }
 .sig-preview img { max-height: 100%; max-width: 100%; object-fit: contain; }
+
+/* the Filters button and its panel (every page's filters live in here, not in the toolbar) */
+.filters { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.filters-btn.on { border-color: var(--accent-line); color: var(--ink); }
+.filters-btn .count-badge { margin-left: 2px; }
+.filter-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 6px 5px 12px; border-radius: 999px; font-size: 12.5px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--ink); white-space: nowrap; }
+.filter-chip button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.filter-chip button:hover { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+.filters-panel {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: min(420px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 18px; border-radius: 22px;
+  background: rgba(30, 27, 25, 0.98); border: 1px solid var(--line-strong); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: flyout-down 0.15s ease-out;
+}
+@keyframes flyout-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .filters-panel { animation: none; } }
+.filters-group { display: flex; flex-direction: column; gap: 8px; }
+.filters-group .select { width: 100%; }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-pills button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 13px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--ink-2); cursor: pointer; }
+.filter-pills button:hover { color: var(--ink); border-color: var(--line-strong); }
+.filter-pills button[aria-pressed="true"] { background: var(--ink); color: var(--on-light); border-color: var(--ink); }
+.filter-pills .count { font-size: 11px; opacity: 0.7; }
+.filters-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+@media (max-width: 639px) {
+  /* phones: the panel comes up from the bottom of the screen */
+  .filters-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 75vh; z-index: 80; }
+}
+/* a Filters button on the right of its row opens its panel leftwards, so it stays on the screen */
+.toolbar-filters .filters-panel, .smart-search .filters-panel { left: auto; right: 0; }
+.filters-panel.wide { width: min(720px, calc(100vw - 32px)); max-height: min(78vh, 720px); }
+.filters-panel .advanced { padding: 0; border: 0; background: none; margin: 0; }
+.filter-pills button.none { opacity: 0.45; }
+/* a card clips its corners; while a Filters pop-up is open inside it, let the pop-up hang out past the card */
+.card:has(.filters-panel) { overflow: visible; }
+
+/* ---------------------------------------------------------------- phones: tidy list headers
+   sales lines sit in an even two-column grid, the Invoices/Receipts switch spans the card,
+   and the search box shares one row with the Filters button */
+@media (max-width: 639px) {
+  .line-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 14px 0; }
+  .line-tab { min-width: 0; padding: 10px 12px; gap: 8px; font-size: 14px; }
+  .line-tab > span:not(.line-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line-tab .line-count { margin-left: auto; }
+  .line-tab:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  .toolbar { gap: 10px; padding: 14px 14px 12px; }
+  .toolbar > .segmented { display: flex; width: 100%; }
+  .toolbar > .segmented button { flex: 1 1 0; justify-content: center; }
+
+  .toolbar-filters { flex-wrap: wrap; gap: 8px; width: 100%; }
+  :is(.toolbar, .toolbar-filters) > .search { flex: 1 1 170px; min-width: 0; order: 1; }
+  :is(.toolbar, .toolbar-filters) > .filters { flex: 0 0 auto; order: 2; }
+  /* once tags for active filters show, they take their own row under the search */
+  :is(.toolbar, .toolbar-filters) > .filters:has(.filter-chip) { flex: 1 1 100%; order: 3; }
+  :is(.toolbar, .toolbar-filters) > .segmented { order: 0; }
+  /* where the search sits in its own wrapper beside Filters, let it join the same row */
+  .toolbar > .filters ~ .toolbar-filters { display: contents; }
+}
+@media (max-width: 439px) {
+  /* narrow phones: drop the tab icons so the names fit in full */
+  .line-tab > svg { display: none; }
+}
+
+/* Download menu: CSV / PDF / Word */
+.export-menu { position: relative; display: inline-flex; }
+.export-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 260px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  border-radius: 18px; background: rgba(30, 27, 25, 0.98); border: 1px solid var(--line-strong); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: flyout-down 0.15s ease-out;
+}
+.export-hint { padding: 4px 10px 6px; }
+.export-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 12px; background: none;
+  color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.export-item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.export-item:disabled { opacity: 0.6; cursor: default; }
+.export-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); flex: none; }
+.export-item b { font-size: 13.5px; font-weight: 600; }
+.card:has(.export-panel) { overflow: visible; }
+@media (max-width: 639px) {
+  .export-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; z-index: 80; }
+  :is(.toolbar, .toolbar-filters) > .export-menu { flex: 0 0 auto; order: 2; }
+}

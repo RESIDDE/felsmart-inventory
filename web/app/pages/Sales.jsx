@@ -5,7 +5,7 @@ import { EmptyState, FormError, ProgressBar, Spinner } from "../../shared/compon
 import { date, daysFromToday, naira, nairaShort, plural, today, units } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../business.jsx";
-import {
+import { Filters,
   Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager, Section,
 } from "../components/common.jsx";
 import Dialog from "../components/Dialog.jsx";
@@ -147,9 +147,8 @@ function SalesBody({ data, onOpen, onNew, filter, setFilter, line, setLine }) {
             options={[{ value: "invoices", label: "Invoices", count: lineSales.length }, { value: "receipts", label: "Receipts", count: receipts.length }]} />
           <div className="toolbar-filters">
             {view === "invoices" ? (
-              <select className="select sm" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Which invoices">
-                {INVOICE_FILTERS.map(([v, l, test]) => <option key={v} value={v}>{l} ({lineSales.filter(test).length})</option>)}
-              </select>
+              <Filters groups={[{ key: "which", label: "Invoices", value: filter, onChange: setFilter, initial: "all",
+                options: INVOICE_FILTERS.map(([value, label, test]) => ({ value, label, count: lineSales.filter(test).length })) }]} />
             ) : null}
             <SearchInput value={query} onChange={setQuery}
               placeholder={view === "invoices" ? "Name, phone, invoice, VIN, amount…" : "Name, receipt, reference, amount…"} />

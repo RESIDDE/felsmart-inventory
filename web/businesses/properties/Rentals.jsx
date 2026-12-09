@@ -6,7 +6,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addMonths, addDays, date, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import { ActionButton, Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Panel, Section } from "../../app/components/common.jsx";
+import { Filters, ActionButton, Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Panel, Section } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { useStaff } from "../../app/session.jsx";
 
@@ -52,7 +52,8 @@ export default function Rentals() {
 
 function RentalBook({ data, onOpen, onLet }) {
   const { leases, vacant, summary } = data;
-  const [view, setView] = useState(() => (VIEWS[0][2] && leases.some(VIEWS[0][2]) ? "attention" : "active"));
+  const [firstView] = useState(() => (VIEWS[0][2] && leases.some(VIEWS[0][2]) ? "attention" : "active"));
+  const [view, setView] = useState(firstView);
   const rows = leases.filter(VIEWS.find((v) => v[0] === view)[2]);
   const pager = usePager(rows);
   return (
@@ -66,7 +67,8 @@ function RentalBook({ data, onOpen, onLet }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={view} onChange={setView} label="Show" options={VIEWS.map(([value, label, test]) => ({ value, label, count: leases.filter(test).length }))} />
+          <Filters groups={[{ key: "show", label: "Show", value: view, onChange: setView, initial: firstView,
+            options: VIEWS.map(([value, label, test]) => ({ value, label, count: leases.filter(test).length })) }]} />
         </div>
         {rows.length ? (
           <><div className="table-wrap">

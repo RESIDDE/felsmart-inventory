@@ -11,12 +11,15 @@ import { useBiz, Can } from "../business.jsx";
 import { BUSINESS_LIST } from "../../businesses/index.js";
 import { api } from "../../shared/lib/api.js";
 import { useToast } from "../../shared/components/Toast.jsx";
-import { ActionButton, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section, PagedList } from "../components/common.jsx";
+import { ExportMenu, Filters, ActionButton, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section, PagedList } from "../components/common.jsx";
 import { BLANK_CUSTOMER, CustomerFields, recordOf } from "../components/CustomerPicker.jsx";
 import Dialog from "../components/Dialog.jsx";
+import { exportCustomer, exportCustomers } from "./customerExport.js";
 import { canDo, useStaff } from "../session.jsx";
 
 const BIZ_NAME = Object.fromEntries(BUSINESS_LIST.map((b) => [b.key, b.name]));
+/** "sunny:12" → "Felsunny Technology Ltd" */
+const fromName = (link) => BIZ_NAME[String(link).split(":")[0]] || "another business";
 
 const FILTERS = [
   ["all", "All", () => true],
@@ -79,10 +82,16 @@ function CustomerBook({ data, onOpen }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={filter} onChange={setFilter} label="Show"
-            options={FILTERS.map(([value, label, test]) => ({ value, label, count: customers.filter(test).length }))} />
+          <Filters groups={[{ key: "show", label: "Show", value: filter, onChange: setFilter, initial: "all",
+            options: FILTERS.map(([value, label, test]) => ({ value, label, count: customers.filter(test).length })) }]} />
           <div className="toolbar-filters">
             <SearchInput value={query} onChange={setQuery} placeholder="Name, phone, email, CUS no, ID" />
+            <Can page="customers" action="print">
+              <ExportMenu disabled={!rows.length}
+                hint={rows.length === customers.length ? `All ${rows.length} customers` : `The ${rows.length} customers shown (filters and search apply)`}
+                run={(format) => exportCustomers(format, { biz, rows, fromName,
+                  label: [filter === "all" ? "" : FILTERS.find((f) => f[0] === filter)[1], q ? `matching "${query.trim()}"` : ""].filter(Boolean).join(", ") || "All customers" })} />
+            </Can>
           </div>
         </div>
         {rows.length ? (
@@ -98,7 +107,7 @@ function CustomerBook({ data, onOpen }) {
                     <td>
                       <button type="button" className="cell-btn person-cell" onClick={() => onOpen(c.id)}>
                         <Avatar initials={initials(c.name)} size={34} tone={c.kind === "company" ? "ink" : ""} />
-                        <span className="stack-sm"><b>{c.name}</b><span>{c.customer_no} · {c.kind === "company" ? "Company" : "Individual"}{c.shared_from ? ` · from ${BIZ_NAME[c.shared_from.split(":")[0]] || "another business"}` : ""}</span></span>
+                        <span className="stack-sm"><b>{c.name}</b><span>{c.customer_no} · {c.kind === "company" ? "Company" : "Individual"}{c.shared_from ? ` · from ${fromName(c.shared_from)}` : ""}</span></span>
                       </button>
                     </td>
                     <td className="hide-sm small">{c.phone || "—"}{c.email ? <span className="cell-sub">{c.email}</span> : null}</td>
@@ -141,6 +150,7 @@ function CustomerDialog({ id, onClose, onChanged, onEdit }) {
               <button type="button" className="btn btn-sm" onClick={() => navigate(biz.to(`/proformas?customer=${c.id}`))}><Icon name="clipboard" size={16} />New proforma</button>
               <Can page="customers" action="edit"><button type="button" className="btn btn-sm" onClick={() => onEdit(c)}><Icon name="edit" size={16} />Edit</button></Can>
               <Can page="customers" action="edit"><button type="button" className="btn btn-sm" onClick={() => setSharing(true)} disabled={sharing}><Icon name="link" size={16} />Share with…</button></Can>
+              <Can page="customers" action="print"><ExportMenu hint="This customer, with their purchases and proformas" run={(format) => exportCustomer(format, { biz, customer: c, fromName })} /></Can>
             </div>
             {sharing ? <ShareBox c={c} onClose={() => setSharing(false)} onDone={() => { setSharing(false); changed(); }} /> : null}
             {c.shared?.length ? (

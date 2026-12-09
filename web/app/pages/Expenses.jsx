@@ -8,7 +8,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, monthLabel, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../business.jsx";
-import { ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, Tile, rowProps, useSave, Pager, usePager, Panel } from "../components/common.jsx";
+import { Filters, ActionButton, Choices, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, Tile, rowProps, useSave, Pager, usePager, Panel } from "../components/common.jsx";
 import Dialog from "../components/Dialog.jsx";
 
 function periods() {
@@ -107,10 +107,6 @@ function ExpenseBook({ data, onEdit }) {
   const pager = usePager(shownEntries);
   return (
     <>
-      <div className="toolbar bare">
-        <Segmented value={period} onChange={setPeriod} label="Period"
-          options={PERIODS.map(([value, label, test]) => ({ value, label, count: data.expenses.filter(test).length }))} />
-      </div>
       <div className="tiles">
         <Tile label={`Spent · ${periodName}`} value={nairaShort(total)} title={naira(total)} hint={plural(scoped.length, "expense")} />
         <Tile label="Biggest category" value={top ? nairaShort(top[1]) : "—"} hint={top ? top[0] : "nothing yet"} />
@@ -123,11 +119,13 @@ function ExpenseBook({ data, onEdit }) {
       <div className="split">
         <section className="card flush">
           <div className="toolbar">
-            <div className="toolbar-filters start">
-              <select className="select sm" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-                <option value="">All categories</option>
-                {data.categories.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+            <Filters groups={[
+              { key: "period", label: "Period", value: period, onChange: setPeriod, initial: "month",
+                options: PERIODS.map(([value, label, test]) => ({ value, label, count: data.expenses.filter(test).length })) },
+              { key: "category", label: "Category", type: "select", value: category, onChange: setCategory, initial: "",
+                options: [{ value: "", label: "All categories" }, ...data.categories.map((c) => ({ value: c, label: c }))] },
+            ]} />
+            <div className="toolbar-filters">
               <SearchInput value={query} onChange={setQuery} placeholder={data.link ? `Description, paid to, ${data.link.one}` : "Description, paid to"} />
             </div>
           </div>

@@ -6,7 +6,7 @@ import { Avatar, EmptyState, FormError, Spinner } from "../../shared/components/
 import { date, initials, naira, nairaShort } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import { ActionButton, Choices, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, PagedList } from "../../app/components/common.jsx";
+import { Filters, ActionButton, Choices, Loaded, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, PagedList } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 
 export default function Sources() {
@@ -59,11 +59,11 @@ function SourceBook({ data, onOpen }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={kind} onChange={setKind} label="Show" options={[
+          <Filters groups={[{ key: "show", label: "Show", value: kind, onChange: setKind, initial: "all", options: [
             { value: "all", label: "All", count: sources.length },
             { value: "company", label: "Companies", count: sources.filter((s) => s.kind === "company").length },
             { value: "individual", label: "Individuals", count: sources.filter((s) => s.kind === "individual").length },
-          ]} />
+          ] }]} />
           <div className="toolbar-filters"><SearchInput value={query} onChange={setQuery} placeholder="Name, country, make, phone" /></div>
         </div>
         {rows.length ? (

@@ -5,7 +5,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { addMonths, date, daysFromToday, digits, naira, nairaShort, plural, today } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../business.jsx";
-import {
+import { Filters,
   Choices, IssuedNotice, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, VoidForm, rowProps, useSave, Pager, usePager,
 } from "../components/common.jsx";
 import Dialog from "../components/Dialog.jsx";
@@ -84,8 +84,8 @@ function ProformaList({ data, onOpen, onNew }) {
 
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={filter} onChange={setFilter} label="Show"
-            options={FILTERS.map(([value, label]) => ({ value, label, count: value === "all" ? proformas.length : proformas.filter((p) => p.state === value).length }))} />
+          <Filters groups={[{ key: "show", label: "Show", value: filter, onChange: setFilter, initial: "open",
+            options: FILTERS.map(([value, label]) => ({ value, label, count: value === "all" ? proformas.length : proformas.filter((p) => p.state === value).length })) }]} />
           <div className="toolbar-filters">
             <SearchInput value={query} onChange={setQuery} placeholder="Customer, proforma no" />
           </div>

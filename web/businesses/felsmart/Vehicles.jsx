@@ -1,5 +1,5 @@
 // Felsmart: the vehicle inventory. Smart search, search by brand, advanced search, and everything about each vehicle.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "../../shared/components/Icon.jsx";
 import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
@@ -7,7 +7,7 @@ import { date, dateTime, digits, naira, nairaShort, today } from "../../shared/l
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
 import {
-  ActionButton, Choices, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
+  ActionButton, Choices, Loaded, MoneyInput, PageHeader, Segmented, StatusChip, Tile, rowProps, useDismiss, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { VIN_MAX, cleanVin, readVin } from "./vin.js";
@@ -17,7 +17,6 @@ const SORTS = [["newest", "Newest first"], ["price_asc", "Price: low to high"], 
   ["year_desc", "Year: newest"], ["year_asc", "Year: oldest"], ["mileage_asc", "Lowest mileage"], ["make", "Make A–Z"]];
 const NO_FILTERS = { make: "", model: "", body_type: "", fuel: "", transmission: "", drivetrain: "", condition: "", color: "",
   source_id: "", origin: "", location: "", customs: "", year_from: "", year_to: "", price_min: "", price_max: "", mileage_max: "" };
-const EXAMPLES = ["Toyota 2020", "tokunbo SUV under 50m", "electric AWD", "BYD Seal", "2019-2021 hybrid", "brand new pickup"];
 
 export default function Vehicles() {
   const biz = useBiz();
@@ -53,8 +52,10 @@ export default function Vehicles() {
     if (id || params.get("add")) setParams({}, { replace: true });
   }, [params, setParams]);
 
-  const active = Object.values(filters).filter((v) => v !== "").length;
-  const clearAll = () => { setTyped(""); setQ(""); setFilters(NO_FILTERS); };
+  const active = Object.values(filters).filter((v) => v !== "").length + (status !== "stock" ? 1 : 0);
+  const clearAll = () => { setTyped(""); setQ(""); setFilters(NO_FILTERS); setStatus("stock"); };
+  const filterBox = useRef(null);
+  useDismiss(filterBox, showAdvanced, () => setShowAdvanced(false));
 
   return (
     <>
@@ -81,44 +82,76 @@ export default function Vehicles() {
                     placeholder="Search anything: make, model, VIN, stock no, colour, feature, source or buyer…" />
                   {state.loading && typed !== q ? <Spinner /> : null}
                 </label>
-                <button type="button" className={`btn${showAdvanced ? " btn-dark" : ""}`} onClick={() => setShowAdvanced(!showAdvanced)} aria-expanded={showAdvanced}>
-                  <Icon name="sliders" size={18} />Advanced search{active ? <span className="count-badge">{active}</span> : null}
-                </button>
+                <div className="filters" ref={filterBox}>
+                  <button type="button" className={`btn filters-btn${showAdvanced || active ? " on" : ""}`} onClick={() => setShowAdvanced(!showAdvanced)}
+                    aria-expanded={showAdvanced}>
+                    <Icon name="sliders" size={18} />Filters{active ? <span className="count-badge">{active}</span> : null}
+                  </button>
+                  {showAdvanced ? (
+                    <div className="filters-panel wide" role="dialog" aria-label="Filters">
+                      <div className="filters-group">
+                        <span className="field-label">Show</span>
+                        <div className="filter-pills" role="group" aria-label="Show">
+                          {STATUSES.map(([value, label]) => (
+                            <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>
+                              {label}<span className="count">{data.search.by_status[value]}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="filters-group">
+                        <span className="field-label">Brand</span>
+                        <div className="filter-pills" role="group" aria-label="Brand">
+                          <button type="button" aria-pressed={!filters.make} onClick={() => setFilters({ ...filters, make: "", model: "" })}>All brands</button>
+                          {data.facets.brands.map((b) => {
+                            const n = status === "sold" || status === "all" ? b.all : b.stock;
+                            return (
+                              <button key={b.make} type="button" aria-pressed={filters.make === b.make} className={n ? "" : "none"}
+                                onClick={() => setFilters({ ...filters, make: filters.make === b.make ? "" : b.make, model: "" })}>
+                                {b.make}<span className="count">{n}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <AdvancedSearch filters={filters} setFilters={setFilters} facets={data.facets} options={data.options} />
+                      <div className="filters-foot">
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={!active}
+                          onClick={() => { setFilters(NO_FILTERS); setStatus("stock"); }}>Clear all</button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAdvanced(false)}>
+                          Show {data.search.matched} {data.search.matched === 1 ? "vehicle" : "vehicles"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
                 <select className="select sort-select" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort by">
                   {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </div>
               {data.search.reading.length || active ? (
                 <div className="reading">
-                  <span className="muted small">Searching for</span>
+                  <span className="muted small">Showing</span>
+                  {status !== "stock" ? (
+                    <span className="filter-chip">{STATUSES.find((x) => x[0] === status)[1]}
+                      <button type="button" aria-label="Back to in stock" onClick={() => setStatus("stock")}><Icon name="x" size={12} /></button>
+                    </span>
+                  ) : null}
                   {data.search.reading.map((r) => <span key={r} className="chip chip-outline">{r}</span>)}
-                  {active ? <span className="chip chip-outline">{active} advanced {active === 1 ? "filter" : "filters"}</span> : null}
+                  {filterChips(filters, data).map(([keys, text]) => (
+                    <span key={keys.join()} className="filter-chip">{text}
+                      <button type="button" aria-label={`Clear ${text}`}
+                        onClick={() => setFilters({ ...filters, ...Object.fromEntries(keys.map((k) => [k, ""])) })}><Icon name="x" size={12} /></button>
+                    </span>
+                  ))}
                   <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}><Icon name="x" size={14} />Clear</button>
                 </div>
-              ) : (
-                <div className="reading muted small">
-                  Try: {EXAMPLES.map((ex) => <button key={ex} type="button" className="link-btn small" onClick={() => setTyped(ex)}>{ex}</button>)}
-                </div>
-              )}
-              <div className="brand-row" role="group" aria-label="Search by brand">
-                <button type="button" className={`brand-chip${!filters.make ? " on" : ""}`} onClick={() => setFilters({ ...filters, make: "", model: "" })}>All brands</button>
-                {data.facets.brands.map((b) => {
-                  const n = status === "sold" || status === "all" ? b.all : b.stock;
-                  return (
-                    <button key={b.make} type="button" className={`brand-chip${filters.make === b.make ? " on" : ""}${n ? "" : " none"}`}
-                      aria-pressed={filters.make === b.make} onClick={() => setFilters({ ...filters, make: filters.make === b.make ? "" : b.make, model: "" })}>
-                      {b.make}<span>{n}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {showAdvanced ? <AdvancedSearch filters={filters} setFilters={setFilters} facets={data.facets} options={data.options} onClear={() => setFilters(NO_FILTERS)} /> : null}
+              ) : null}
             </section>
 
             <section className="card flush">
               <div className="toolbar">
-                <Segmented value={status} onChange={setStatus} label="Show"
-                  options={STATUSES.map(([value, label]) => ({ value, label, count: data.search.by_status[value] }))} />
+                <b className="small">{STATUSES.find((x) => x[0] === status)[1]}</b>
                 <span className="muted small">{data.search.matched} {data.search.matched === 1 ? "vehicle" : "vehicles"}</span>
               </div>
               {data.vehicles.length ? <VehicleTable vehicles={data.vehicles} onOpen={setOpenId} /> : (
@@ -144,7 +177,22 @@ export default function Vehicles() {
   );
 }
 
-function AdvancedSearch({ filters, setFilters, facets, options, onClear }) {
+/** The filters in use, in words, each with the keys that clear it: [["make"], "Toyota"], [["year_from", "year_to"], "2019–2021"] */
+function filterChips(f, data) {
+  const out = [];
+  const name = (list, v) => (Array.isArray(list) ? (list.find((x) => String(x[0]) === String(v)) || [v, v])[1] : list?.[v] || v);
+  for (const k of ["make", "model", "body_type", "fuel", "transmission", "drivetrain", "color", "origin", "location"]) if (f[k]) out.push([[k], f[k]]);
+  if (f.condition) out.push([["condition"], name(data.options.conditions, f.condition)]);
+  if (f.customs) out.push([["customs"], `Customs: ${name(data.options.customs, f.customs)}`]);
+  if (f.source_id) out.push([["source_id"], `From ${name(data.facets.sources.map((x) => [x.id, x.name]), f.source_id)}`]);
+  if (f.year_from || f.year_to) out.push([["year_from", "year_to"], f.year_from && f.year_to ? `${f.year_from}–${f.year_to}` : f.year_from ? `${f.year_from} or newer` : `${f.year_to} or older`]);
+  if (f.price_min || f.price_max) out.push([["price_min", "price_max"], f.price_min && f.price_max ? `${nairaShort(f.price_min)}–${nairaShort(f.price_max)}`
+    : f.price_min ? `From ${nairaShort(f.price_min)}` : `Up to ${nairaShort(f.price_max)}`]);
+  if (f.mileage_max) out.push([["mileage_max"], `Under ${Number(f.mileage_max).toLocaleString()} km`]);
+  return out;
+}
+
+function AdvancedSearch({ filters, setFilters, facets, options }) {
   const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
   const select = (k, label, list) => (
     <label className="field"><span className="field-label">{label}</span>
@@ -157,7 +205,6 @@ function AdvancedSearch({ filters, setFilters, facets, options, onClear }) {
   return (
     <div className="advanced">
       <div className="advanced-grid">
-        {select("make", "Make / brand", facets.brands.map((b) => b.make))}
         {select("model", "Model", models)}
         {select("body_type", "Body type", options.body_types)}
         {select("fuel", "Fuel", options.fuels)}
@@ -187,7 +234,6 @@ function AdvancedSearch({ filters, setFilters, facets, options, onClear }) {
           <input className="input sm num" inputMode="numeric" value={filters.mileage_max ? Number(filters.mileage_max).toLocaleString() : ""}
             onChange={(e) => setFilters({ ...filters, mileage_max: digits(e.target.value) })} placeholder="Any" /></label>
       </div>
-      <div className="row wrap"><button type="button" className="btn btn-ghost btn-sm" onClick={onClear}>Clear advanced search</button></div>
     </div>
   );
 }

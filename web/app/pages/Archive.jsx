@@ -6,7 +6,7 @@ import { date, monthLabel, naira, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz } from "../business.jsx";
 import { LINE_ICON, lineOptions, searcher } from "../components/lines.js";
-import { KIND_LABEL, Loaded, PageHeader, SearchInput, Segmented, StatusChip, rowProps, Pager, usePager } from "../components/common.jsx";
+import { Filters, KIND_LABEL, Loaded, PageHeader, SearchInput, Segmented, StatusChip, rowProps, Pager, usePager } from "../components/common.jsx";
 
 const KIND_ICON = { invoice: "file", receipt: "receipt", proforma: "clipboard" };
 
@@ -61,21 +61,15 @@ function ArchiveList({ documents }) {
           </div>
         ) : null}
         <div className="toolbar">
-          <Segmented value={kind} onChange={setKind} label="Type"
-            options={[["all", "All"], ["invoice", "Invoices"], ["receipt", "Receipts"], ["proforma", "Proformas"]]
-              .map(([value, label]) => ({ value, label, count: count(value) }))} />
-          <div className="toolbar-filters">
-            <select className="select sm" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
-              <option value="">Any month</option>
-              {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-            </select>
-            <select className="select sm" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-              <option value="">Issued and void</option>
-              <option value="issued">Issued only</option>
-              <option value="void">Void only</option>
-            </select>
-            <SearchInput value={query} onChange={setQuery} placeholder="Number, customer, item, amount…" />
-          </div>
+          <Filters groups={[
+            { key: "kind", label: "Type", value: kind, onChange: setKind, initial: "all",
+              options: [["all", "All"], ["invoice", "Invoices"], ["receipt", "Receipts"], ["proforma", "Proformas"]].map(([value, label]) => ({ value, label, count: count(value) })) },
+            { key: "month", label: "Month", type: "select", value: month, onChange: setMonth, initial: "",
+              options: [{ value: "", label: "Any month" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))] },
+            { key: "status", label: "Status", value: status, onChange: setStatus, initial: "",
+              options: [{ value: "", label: "Issued and void" }, { value: "issued", label: "Issued only" }, { value: "void", label: "Void only" }] },
+          ]} />
+          <SearchInput value={query} onChange={setQuery} placeholder="Number, customer, item, amount…" />
         </div>
         {filtered ? (
           <div className="search-note">

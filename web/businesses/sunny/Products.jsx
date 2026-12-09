@@ -6,7 +6,7 @@ import { EmptyState, FormError, Spinner } from "../../shared/components/ui.jsx";
 import { date, digits, naira, nairaShort, plural } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import {
+import { Filters,
   ActionButton, Loaded, MoneyInput, PageHeader, SearchInput, Segmented, StatusChip, Tile, rowProps, useSave, Pager, usePager, Section,
 } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
@@ -74,13 +74,13 @@ function ProductList({ data, onOpen }) {
       </div>
       <section className="card flush">
         <div className="toolbar">
-          <Segmented value={filter} onChange={setFilter} label="Show"
-            options={FILTERS.map(([value, label, test]) => ({ value, label, count: products.filter(test).length }))} />
+          <Filters groups={[
+            { key: "show", label: "Show", value: filter, onChange: setFilter, initial: "live",
+              options: FILTERS.map(([value, label, test]) => ({ value, label, count: products.filter(test).length })) },
+            { key: "category", label: "Category", type: "select", value: category, onChange: setCategory, initial: "",
+              options: [{ value: "", label: "All categories" }, ...data.categories.map((c) => ({ value: c, label: c }))] },
+          ]} />
           <div className="toolbar-filters">
-            <select className="select sm" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-              <option value="">All categories</option>
-              {data.categories.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
             <SearchInput value={query} onChange={setQuery} placeholder="Name, brand, model, SKU" />
           </div>
         </div>

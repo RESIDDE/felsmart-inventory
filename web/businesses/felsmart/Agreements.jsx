@@ -10,7 +10,7 @@ import { api } from "../../shared/lib/api.js";
 import { date, naira } from "../../shared/lib/format.js";
 import { usePageTitle, usePolling } from "../../shared/lib/hooks.js";
 import { useBiz, Can } from "../../app/business.jsx";
-import { ActionButton, Loaded, PageHeader, Panel, SearchInput, Segmented, Toggle, rowProps, useSave, Pager, usePager } from "../../app/components/common.jsx";
+import { Filters, ActionButton, Loaded, PageHeader, Panel, SearchInput, Segmented, Toggle, rowProps, useSave, Pager, usePager } from "../../app/components/common.jsx";
 import Dialog from "../../app/components/Dialog.jsx";
 import { KINDS, PAPERS, rolesOf } from "./agreementKinds.js";
 import ScheduleRows from "./ScheduleRows.jsx";
@@ -135,12 +135,12 @@ function AgreementList({ rows, kind, onChanged }) {
   return (
     <section className="card flush">
       <div className="toolbar">
-        <Segmented value={show} onChange={setShow} label="Show" options={[
+        <Filters groups={[{ key: "show", label: "Show", value: show, onChange: setShow, initial: "all", options: [
           { value: "all", label: "All", count: rows.length },
           { value: "waiting", label: "Waiting for signatures", count: groups.waiting.length },
           { value: "signed", label: "Fully signed", count: groups.signed.length },
           { value: "void", label: "Void", count: groups.void.length },
-        ]} />
+        ] }]} />
         <div className="toolbar-filters"><SearchInput value={query} onChange={setQuery} placeholder={kind === "transfer" ? "Owner, buyer, vehicle or TOA number" : "Buyer, vehicle, AGR or INV number"} /></div>
       </div>
       {shown.length ? (
