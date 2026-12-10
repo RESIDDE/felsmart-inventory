@@ -1008,3 +1008,23 @@ a.cat-bar { text-decoration: none; }
 .vin-scan-result svg { vertical-align: -2px; }
 .vin-scan-result .link-btn { align-self: flex-start; }
 @media (max-width: 639px) { .vin-scan-row { flex-wrap: wrap; } .vin-scan-row .btn { width: 100%; justify-content: center; } }
+
+/* vehicle photos: the picker in the add/edit form, the strip in the details, the large view */
+.photo-picker { display: flex; flex-direction: column; gap: 8px; }
+.photo-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.photo-tile { position: relative; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); display: grid; place-items: center; }
+.photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-tile.is-add { border-style: dashed; border-color: var(--line-strong); background: none; }
+.photo-tile.is-add button { width: 100%; height: 100%; border: 0; background: none; color: var(--ink-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.photo-tile.is-add button:hover { color: var(--ink); background: rgba(255, 255, 255, 0.03); }
+.photo-remove { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(12, 11, 10, 0.72); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.photo-remove:hover { background: var(--rose); }
+.photo-badge { position: absolute; left: 6px; bottom: 6px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px; background: rgba(12, 11, 10, 0.72); color: #fff; }
+.photo-strip { list-style: none; margin: 4px 0 0; padding: 0 0 4px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.photo-strip li { flex: 0 0 auto; scroll-snap-align: start; }
+.photo-strip button { display: block; padding: 0; border: 0; border-radius: 14px; overflow: hidden; cursor: zoom-in; background: none; }
+.photo-strip img { display: block; height: 150px; width: auto; max-width: 260px; object-fit: cover; }
+.photo-strip li:first-child img { height: 150px; max-width: 320px; }
+.photo-view { display: flex; flex-direction: column; gap: 14px; }
+.photo-view img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #000; }
+@media (max-width: 639px) { .photo-strip img, .photo-strip li:first-child img { height: 120px; max-width: 220px; } }

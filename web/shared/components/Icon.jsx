@@ -15,6 +15,7 @@ const PATHS = {
   menu: (<><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></>),
   x: (<><path d="m6 6 12 12" /><path d="M18 6 6 18" /></>),
   chevronRight: <path d="m9 6 6 6-6 6" />,
+  chevronLeft: <path d="m15 6-6 6 6 6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,
   arrowRight: (<><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>),
   arrowLeft: (<><path d="M19 12H5" /><path d="m11 18-6-6 6-6" /></>),

@@ -12,6 +12,8 @@ import {
 import Dialog from "../../app/components/Dialog.jsx";
 import { VIN_MAX, cleanVin, readVin } from "./vin.js";
 import VinScan from "./VinScan.jsx";
+import { PhotoPicker, PhotoStrip, savePhotos } from "./VehiclePhotos.jsx";
+import { useToast } from "../../shared/components/Toast.jsx";
 
 const STATUSES = [["stock", "In stock"], ["available", "Available"], ["reserved", "Reserved"], ["sold", "Sold"], ["all", "All"]];
 const SORTS = [["newest", "Newest first"], ["price_asc", "Price: low to high"], ["price_desc", "Price: high to low"],
@@ -298,6 +300,7 @@ function VehicleDetail({ id, onClose, onEdit, onChanged }) {
               <StatusChip state={v.status} />
               <span className="muted small">{[v.stock_no, v.condition_label, v.location, `received ${date(v.received_on)}`].filter(Boolean).join(" · ")}</span>
             </div>
+            <PhotoStrip photos={v.photos} title={v.title} />
 
             <div className="row wrap">
               {v.status !== "sold" ? (
@@ -451,6 +454,9 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
   });
   const [features, setFeatures] = useState(() => vehicle?.features || []);
   const [documents, setDocuments] = useState(() => vehicle?.documents || []);
+  const [photos, setPhotos] = useState(() => vehicle?.photos || []);
+  const [savingPhotos, setSavingPhotos] = useState(false);
+  const toast = useToast();
   const [feature, setFeature] = useState("");
   const beforeScan = useRef(null);   // the form as it was before a VIN photo filled it, for Undo
   const { busy, error, save } = useSave();
@@ -476,7 +482,12 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
     const r = await save(biz.api(vehicle ? `/vehicles/${vehicle.id}` : "/vehicles"), body,
       vehicle ? (f.price ? "Vehicle updated." : "Vehicle updated. A price has not been added to it yet.")
         : (res) => `Added ${res.vehicle.title} as ${res.vehicle.stock_no}.${f.price ? "" : " A price has not been added to it yet."}`);
-    if (r) onSaved(r.vehicle);
+    if (!r) return;
+    setSavingPhotos(true);
+    const problem = await savePhotos(biz, r.vehicle.id, vehicle?.photos || [], photos);
+    setSavingPhotos(false);
+    if (problem) toast.error(problem);
+    onSaved(r.vehicle);
   }
 
   return (
@@ -524,6 +535,11 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
             <label className="field"><span className="field-label">Plate number</span>
               <input className="input sm" value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value.toUpperCase() })} maxLength={20} placeholder="If registered" /></label>
           </div>
+        </section>
+
+        <section className="form-section">
+          <h3>Photos</h3>
+          <PhotoPicker photos={photos} onChange={setPhotos} />
         </section>
 
         <section className="form-section">
@@ -660,8 +676,8 @@ function VehicleForm({ vehicle, start, facets, options, onClose, onSaved }) {
           <div className="between wrap">
             <span className="small ink-2">{[f.year, f.make, f.model, f.trim].filter(Boolean).join(" ") || "New vehicle"}{f.price ? ` · ${naira(f.price)}` : ""}</span>
             <div className="row wrap">
-              <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-              <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? <Spinner /> : null}{vehicle ? "Save changes" : "Add to inventory"}</button>
+              <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy || savingPhotos}>Cancel</button>
+              <button className="btn btn-primary" type="submit" disabled={busy || savingPhotos}>{busy || savingPhotos ? <Spinner /> : null}{savingPhotos ? "Saving photos…" : vehicle ? "Save changes" : "Add to inventory"}</button>
             </div>
           </div>
         </div>

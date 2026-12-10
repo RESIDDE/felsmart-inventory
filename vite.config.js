@@ -14,6 +14,8 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // the WebP encoder for Safari (web/shared/lib/webp.js) loads its .wasm itself; Vite must leave it as it is
+  optimizeDeps: { exclude: ["@jsquash/webp"] },
   build: {
     outDir: here("./dist"),
     emptyOutDir: true,

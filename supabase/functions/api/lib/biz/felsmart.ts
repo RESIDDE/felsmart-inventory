@@ -745,7 +745,41 @@ async function vehicleDetail(con: Db, id: number) {
   out.history = await con.rows("SELECT at, actor, summary FROM activity WHERE ref_type = 'vehicle' AND ref_id = ? " +
     "ORDER BY id DESC LIMIT 20", id);
   out.labels = { customs: CUSTOMS[v.customs_status] ?? null, accident: ACCIDENTS[v.accident_history] ?? null };
+  out.photos = await photosOf(con, id);
   return out;
+}
+
+// ---------------------------------------------------------------- vehicle photos
+
+const MAX_PHOTOS = 5;
+const MAX_PHOTO_CHARS = 450_000;   // the browser shrinks each to WebP, usually well under 100 KB
+
+async function photosOf(con: Db, id: number) {
+  return await con.rows("SELECT id, image FROM vehicle_photos WHERE vehicle_id = ? ORDER BY position, id", id);
+}
+
+async function addPhoto(con: Db, now: Now, id: number, body: any) {
+  const v = await getVehicle(con, id);
+  const image = pyStr(get(body, "image") || "");
+  if (!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(image)) throw new AppError("Send the photo as a WebP image.");
+  if (image.length > MAX_PHOTO_CHARS) throw new AppError("That photo is too large. Try another.");
+  const count = Number(await con.scalar("SELECT count(*) FROM vehicle_photos WHERE vehicle_id = ?", id));
+  if (count >= MAX_PHOTOS) throw new AppError(`A vehicle can have at most ${MAX_PHOTOS} photos. Remove one first.`);
+  const position = Number(await con.scalar("SELECT coalesce(max(position), 0) FROM vehicle_photos WHERE vehicle_id = ?", id)) + 1;
+  const photoId = await con.insert("INSERT INTO vehicle_photos (vehicle_id, image, position, created_by, created_at) VALUES (?,?,?,?,?)",
+    id, image, position, con.actor, ts(now));
+  await log(con, now, "vehicle.photo", `Added a photo to ${vehicleTitle(v)} (${v.stock_no})`, "vehicle", id);
+  return { ok: true, photo: { id: photoId, image } };
+}
+
+async function removePhoto(con: Db, now: Now, id: number, photoId: number) {
+  const v = await getVehicle(con, id);
+  if (!(await con.one("SELECT 1 FROM vehicle_photos WHERE id = ? AND vehicle_id = ?", photoId, id))) {
+    throw new AppError("That photo is no longer on this vehicle.", 404);
+  }
+  await con.run("DELETE FROM vehicle_photos WHERE id = ?", photoId);
+  await log(con, now, "vehicle.photo", `Removed a photo from ${vehicleTitle(v)} (${v.stock_no})`, "vehicle", id);
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- the Sources page
@@ -904,6 +938,8 @@ routes.post("/vehicles/scan-vin", (c) => scanVin(c.body, { bodyTypes: BODY_TYPES
 routes.post("/vehicles/(\\d+)", (c) => update(c.con, c.now, c.arg(1), c.body));
 routes.post("/vehicles/(\\d+)/status", (c) => setStatus(c.con, c.now, c.arg(1), get(c.body, "status")));
 routes.post("/vehicles/(\\d+)/delete", (c) => remove(c.con, c.now, c.arg(1)));
+routes.post("/vehicles/(\\d+)/photos", (c) => addPhoto(c.con, c.now, c.arg(1), c.body));
+routes.post("/vehicles/(\\d+)/photos/(\\d+)/delete", (c) => removePhoto(c.con, c.now, c.arg(1), c.arg(2)));
 routes.get("/sources", (c) => sourceList(c.con, c.now));
 routes.get("/sources/(\\d+)", (c) => sourceDetail(c.con, c.now, c.arg(1)));
 routes.post("/sources", (c) => saveSource(c.con, c.now, null, c.body));
@@ -948,7 +984,7 @@ routes.get(`/public/agreements/${agreements.TOKEN}`, (c) => agreements.publicVie
 routes.post(`/public/agreements/${agreements.TOKEN}/sign`, (c) => agreements.publicSign(c.con, c.now, c.match[1], c.body, c.client), PUBLIC);
 
 export const felsmart: Business = {
-  key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "charger_moves", "chargers", "repair_events", "repair_lines", "repair_jobs", "vehicles", "sources"],
+  key: "felsmart", ITEM, REQUIRES_ITEM: true, PLANS: false, LINK, TABLES: ["agreement_signatures", "agreements", "charger_moves", "chargers", "repair_events", "repair_lines", "repair_jobs", "vehicle_photos", "vehicles", "sources"],
   lineFor, canSell, onSold, onVoid, onRelease, stockForForms, linkExists, linkOptions,
   counts: async () => ({}),
   dashboard, routes, typedLine, typedOptions, stockTyped,

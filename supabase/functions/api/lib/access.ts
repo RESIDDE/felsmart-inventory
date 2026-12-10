@@ -100,7 +100,7 @@ const ALIAS: Record<string, string> = {
 };
 const DELETE = new Set(["delete", "void", "unsign"]);
 const SEND = new Set(["share", "new-link", "download", "sign"]);
-const ADD = new Set(["payments", "convert", "harvest", "bill", "pay", "receive", "sell", "invoice", "note", "scan-vin"]);
+const ADD = new Set(["payments", "convert", "harvest", "bill", "pay", "receive", "sell", "invoice", "note", "scan-vin", "photos"]);
 
 export type Need = { page: string | string[]; action: Action } | "any" | null;
 
